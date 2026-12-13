@@ -90,13 +90,13 @@ test('exports only the selected day, including unsaved edits, without saving', a
       .findAllByType('button')
       .find((b) => b.children.join('') === label);
   expect(view.root.findByType('dialog')).toBeTruthy();
-  await act(async () => button('11/12/2026').props.onClick());
+  await act(async () => button('11 Dec 2026').props.onClick());
   await act(async () =>
     view.root
       .findAllByType('select')[1]
       .props.onChange({ target: { value: '101' } }),
   );
-  await act(async () => button('Esporta Excel').props.onClick());
+  await act(async () => button('Export to Excel').props.onClick());
   expect(downloadDay).toHaveBeenCalledWith(
     expect.objectContaining({
       date: '2026-12-11',
@@ -110,6 +110,6 @@ test('exports only the selected day, including unsaved edits, without saving', a
     }),
   );
   expect(coachDraft).toHaveBeenCalledTimes(1);
-  await act(async () => button('10/12/2026').props.onClick());
+  await act(async () => button('10 Dec 2026').props.onClick());
   expect(view.root.findAllByType('select')).toHaveLength(4);
 });

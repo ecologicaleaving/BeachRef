@@ -44,6 +44,7 @@
     "@types/luxon": "^3.7.1",
     "dayjs": "^1.11.18",
     "dotenv": "^17.2.1",
+    "exceljs": "^4.4.0",
     "expo": "53.0.22",
     "expo-blur": "~14.1.5",
     "expo-constants": "~17.1.7",

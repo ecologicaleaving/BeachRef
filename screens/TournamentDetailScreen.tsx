@@ -2157,7 +2157,7 @@ const TournamentDetailScreenContent: React.FC = () => {
             {activeTab === 'officials' && (
               <View style={[styles.tabContent, styles.tabContentSpacing]}>
                 {Platform.OS === "web" && !!tournament.visNo && (
-                  <CoachPanel key={tournament.visNo} event={String(tournament.visNo)} matches={matches ?? []} />
+                  <CoachPanel tournament={tournament.name || tournament.title || ""} key={tournament.visNo} event={String(tournament.visNo)} matches={matches ?? []} />
                 )}
                 {/* Referees List Title */}
                 <View style={styles.refereesListTitleContainer}>

@@ -1,3 +1,4 @@
+import CoachPanel from '../components/CoachPanel';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -2201,6 +2202,9 @@ const TournamentDetailScreenContent: React.FC = () => {
             {/* Officials Tab Content */}
             {activeTab === 'officials' && (
               <View style={[styles.tabContent, styles.tabContentSpacing]}>
+                {Platform.OS === "web" && !!tournament.visNo && (
+                  <CoachPanel key={tournament.visNo} event={String(tournament.visNo)} matches={matches ?? []} />
+                )}
                 {/* Referees List Title */}
                 <View style={styles.refereesListTitleContainer}>
                   <Text style={styles.refereesListTitle}>Referees List</Text>

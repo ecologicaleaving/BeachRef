@@ -48,3 +48,12 @@ export function tournamentDraw(matches: BeachMatchCore[]) {
     return { id, label, games, stages };
   });
 }
+
+export function shortRound(label: string) {
+  return label.replace(/^Round (?:of )?(\d+)$/i, 'R$1')
+    .replace(/^Quarter[ -]?finals?$/i, 'QF')
+    .replace(/^Semi[ -]?finals?$/i, 'SF')
+    .replace(/^Final 1st Place$/i, 'Gold')
+    .replace(/^Final 3rd Place$/i, 'Bronze')
+    .replace(/^Pool (\w+)$/i, '$1');
+}

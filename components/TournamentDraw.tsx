@@ -1,42 +1,128 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { BeachMatchCore, MatchStatus } from '../types/match-v2';
 import { colors } from '../theme/tokens';
-import { closed, slotLabel, tournamentDraw } from '../utils/tournamentDraw';
+import { closed, shortRound, slotLabel, tournamentDraw } from '../utils/tournamentDraw';
 
-function Choice({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+const running = (match: BeachMatchCore) => match.status === MatchStatus.RUNNING;
+type Stage = ReturnType<typeof tournamentDraw>[number]['stages'][number];
+
+function Choice({ label, selected, onPress, compact = false, live = false }: {
+  label: string; selected: boolean; onPress: () => void; compact?: boolean; live?: boolean;
+}) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-      style={[s.choice, selected && { backgroundColor: colors.primary }]}>
-      <Text style={[s.bold, selected && { color: 'white' }]}>{label}</Text>
+      style={[s.choice, compact && s.compact, selected && s.selected]}>
+      {live && <View style={s.dot} />}
+      <Text style={[s.bold, compact && s.short, selected && s.white]}>{label}</Text>
     </Pressable>
   );
 }
 
 function Game({ match }: { match: BeachMatchCore }) {
+  const [open, setOpen] = useState(false);
   const sources = [slotLabel(match.teamAType), slotLabel(match.teamBType)];
-  const live = match.status === MatchStatus.RUNNING;
+  const live = running(match);
   const finished = match.status === MatchStatus.FINISHED;
   const result = finished && !sources.includes('Bye') ? match.result : undefined;
-  const status = live ? 'LIVE' : finished ? 'Finished' : match.status.toLowerCase();
+  const number = match.noInTournament || match.matchCode;
+  const scores = result?.setScores ?? [];
+  const sets = [];
+  for (let i = 0; i + 1 < scores.length; i += 2) {
+    if (scores[i] || scores[i + 1]) sets.push(`${scores[i]}–${scores[i + 1]}`);
+  }
   return (
-    <View style={s.game}>
-      <Text style={[s.small, live && s.winner]}>#{match.noInTournament || match.matchCode} · {status}</Text>
-      {[match.team1, match.team2].map((team, i) => {
-        const name = team.teamName === 'TBD' ? '' : team.teamName;
-        const source = sources[i];
-        const winner = result?.winner === i + 1;
-        return (
-          <View style={s.row} key={i}>
-            <View style={{ flex: 1 }}>
-              <Text style={winner ? s.winner : s.name}>{name || source || 'TBD'}</Text>
-              {name && source && source !== 'Draw pending' && <Text style={s.small}>{source}</Text>}
-            </View>
-            {result && <Text style={winner ? s.winner : s.name}>{i ? result.team2Sets : result.team1Sets}</Text>}
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
+      onPress={() => setOpen(!open)} style={[s.game, open && s.open]}>
+      <View style={s.row}>
+        <View style={s.number}>
+          <Text style={s.small}>#{number}</Text>
+          {live && <Text style={s.live}>LIVE</Text>}
+        </View>
+        <View style={s.fill}>
+          {[match.team1, match.team2].map((team, i) => {
+            const name = team.teamName === 'TBD' ? '' : team.teamName;
+            const source = sources[i];
+            const winner = result?.winner === i + 1;
+            return (
+              <View key={i}>
+                <View style={s.row}>
+                  <Text numberOfLines={open ? undefined : 1} style={[s.name, winner && s.winner]}>
+                    {name || source || 'TBD'}
+                  </Text>
+                  {result && <Text style={[s.score, winner && s.winningScore]}>{i ? result.team2Sets : result.team1Sets}</Text>}
+                </View>
+                {open && name && source && source !== 'Draw pending' && <Text style={s.small}>{source}</Text>}
+              </View>
+            );
+          })}
+        </View>
+        <Text style={s.small}>{open ? '−' : '+'}</Text>
+      </View>
+      {(open || (!live && !finished)) && (
+        <Text style={s.details}>{[match.status.toLowerCase(), match.court.courtNumber && `Court ${match.court.courtNumber}`,
+          sets.join('  ')].filter(Boolean).join('  ·  ')}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+function RoundList({ stage }: { stage: Stage }) {
+  const [filter, setFilter] = useState('');
+  const { width, fontScale } = useWindowDimensions();
+  const live = stage.games.filter(running).length;
+  const available = filter === 'live' ? live > 0 : stage.rounds.some(r => r.label === filter);
+  const active = available ? filter : '';
+  const rounds = stage.rounds.map(round => ({
+    ...round, visible: active === 'live' ? round.games.filter(running) : round.games,
+  })).filter(r => r.visible.length && (!active || active === 'live' || r.label === active));
+  const columns = Math.max(1, Math.floor((Math.min(width, 1440) - 12) / (270 * Math.max(1, fontScale))));
+  // Stack short final rounds in the same column to keep the knockout path on one row.
+  const groups = rounds.map(round => [round]);
+  if (stage.label === 'Draw' && columns > 1) {
+    const capacity = Math.max(4, ...rounds.map(r => r.visible.length));
+    while (groups.length > columns) {
+      const tail = groups.slice(-2).flat();
+      if (tail.reduce((sum, r) => sum + r.visible.length, 0) > capacity) break;
+      groups.splice(-2, 2, tail);
+    }
+  }
+  if (groups.length > columns) {
+    const priority = (group: typeof rounds) => {
+      if (group.some(r => r.visible.some(running))) return 0;
+      return group.every(r => r.visible.every(closed)) ? 2 : 1;
+    };
+    if (stage.label === 'Draw' && stage.games.every(closed)) groups.reverse();
+    else groups.sort((a, b) => priority(a) - priority(b));
+  }
+  return (
+    <>
+      <View style={s.options}>
+        <Choice compact label="All" selected={!active} onPress={() => setFilter('')} />
+        {live > 0 && <Choice compact live label={`Live ${live}`} selected={active === 'live'} onPress={() => setFilter('live')} />}
+        {stage.rounds.map(r => (
+          <Choice key={r.label} compact label={shortRound(r.label)} selected={active === r.label}
+            live={r.games.some(running)} onPress={() => setFilter(active === r.label ? '' : r.label)} />
+        ))}
+      </View>
+      <View style={s.grid}>
+        {groups.map(group => (
+          <View key={group[0]!.label} style={[s.group, { width: `${100 / Math.min(columns, groups.length)}%` }]}>
+            {group.map(({ label, games, visible }) => {
+              const medal = shortRound(label);
+              return (
+                <View key={label} style={s.card}>
+                  <View style={[s.heading, medal === 'Gold' && s.gold, medal === 'Bronze' && s.bronze]}>
+                    <Text style={s.headingText}>{label} · {games.filter(closed).length}/{games.length}</Text>
+                  </View>
+                  {visible.map(match => <Game key={match.visNo} match={match} />)}
+                </View>
+              );
+            })}
           </View>
-        );
-      })}
-    </View>
+        ))}
+      </View>
+    </>
   );
 }
 
@@ -44,62 +130,68 @@ export function TournamentDraw({ matches, loading }: { matches: BeachMatchCore[]
   const events = useMemo(() => tournamentDraw(matches), [matches]);
   const [eventId, setEventId] = useState('');
   const [selection, setSelection] = useState('');
-  const { width } = useWindowDimensions();
-  const event = events.find(e => e.id === eventId) || events[0];
+  const event = events.find(e => e.id === eventId) || events.find(e => e.games.some(running)) || events[0];
   if (!event) return loading ? <ActivityIndicator /> :
     <Text style={s.panel}>No matches available from VIS. Use refresh to try again.</Text>;
 
   const { games, stages } = event;
   const stage = stages.find(g => g.label === selection)
-    || stages.find(g => g.games.some(m => m.status === MatchStatus.RUNNING))
+    || stages.find(g => g.games.some(running))
     || stages.find(g => !g.games.every(closed))
     || stages[stages.length - 1]!;
   const done = games.filter(closed).length;
-  const live = games.filter(m => m.status === MatchStatus.RUNNING).length;
-  const bracket = stage.label !== 'Pools';
-  const rounds = stage.rounds.map(group => (
-    <View key={group.label} style={bracket ? { width: Math.min(300, width * 0.78) } : s.pool}>
-      <Text style={s.heading}>{group.label} · {group.games.filter(closed).length}/{group.games.length}</Text>
-      {group.games.map(match => <Game key={match.visNo} match={match} />)}
-    </View>
-  ));
+  const live = games.filter(running).length;
 
   return (
     <View style={s.panel}>
       {events.length > 1 && <View style={s.options}>
         {events.map(e => <Choice key={e.id} label={events.some(other => other !== e && other.label === e.label)
-          ? `${e.label} · ${e.id}` : e.label} selected={e === event}
+          ? `${e.label} · ${e.id}` : e.label} selected={e === event} live={e.games.some(running)}
           onPress={() => { setEventId(e.id); setSelection(''); }} />)}
       </View>}
       <View style={s.row}>
-        <Text style={s.bold}>{done}/{games.length} VIS matches closed · {live} live</Text>
+        <Text style={s.small}>{done}/{games.length} VIS matches closed · {live} live</Text>
+        <View style={s.track}><View style={{ backgroundColor: colors.success, height: 5, width: `${100 * done / games.length}%` }} /></View>
         {loading && <ActivityIndicator />}
       </View>
-      <View style={s.track}><View style={{ backgroundColor: colors.success, height: 6, width: `${100 * done / games.length}%` }} /></View>
       <View style={s.options}>
-        {stages.map(g => <Choice key={g.label} label={g.label} selected={g === stage} onPress={() => setSelection(g.label)} />)}
+        {stages.map(g => <Choice key={g.label} label={g.label} selected={g === stage}
+          live={g.games.some(running)} onPress={() => setSelection(g.label)} />)}
       </View>
-      {bracket ? (
-        <ScrollView key={event.id + stage.label} horizontal showsHorizontalScrollIndicator contentContainerStyle={s.columns}>
-          {rounds}
-        </ScrollView>
-      ) : <View style={s.options}>{rounds}</View>}
+      <RoundList key={event.id + stage.label} stage={stage} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  panel: { padding: 14, gap: 12 },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  columns: { gap: 12, paddingBottom: 14 },
-  pool: { flexGrow: 1, flexBasis: 280, maxWidth: 480 },
-  choice: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 22, backgroundColor: 'white' },
-  heading: { color: colors.primary, fontSize: 17, fontWeight: '700', marginVertical: 10 },
-  game: { borderRadius: 12, padding: 12, backgroundColor: 'white', marginBottom: 10, gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  track: { backgroundColor: '#dce3e8', borderRadius: 3, overflow: 'hidden' },
+  panel: { padding: 10, gap: 9, width: '100%', maxWidth: 1440, alignSelf: 'center' },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  choice: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+    paddingHorizontal: 8, minHeight: 38, borderRadius: 9, backgroundColor: 'white' },
+  compact: { paddingHorizontal: 4, minWidth: 32, minHeight: 34, borderWidth: 1, borderColor: '#d9dce1' },
+  selected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  white: { color: 'white' },
+  short: { fontSize: 12 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#ef4444' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
+  group: { paddingHorizontal: 4, marginBottom: 9, gap: 9 },
+  card: { borderRadius: 10, backgroundColor: 'white', overflow: 'hidden' },
+  heading: { paddingHorizontal: 11, paddingVertical: 7, backgroundColor: '#e3e7ed' },
+  headingText: { fontSize: 13, fontWeight: '700', color: colors.primary },
+  gold: { backgroundColor: '#fbe29a' },
+  bronze: { backgroundColor: '#f4d7be' },
+  game: { borderTopWidth: 1, borderColor: '#e7e8ec', paddingVertical: 6, paddingHorizontal: 9 },
+  open: { backgroundColor: '#f0f6ff' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  fill: { flex: 1, minWidth: 0, gap: 2 },
+  number: { width: 33 },
+  track: { flex: 1, backgroundColor: '#dce3e8', borderRadius: 3, overflow: 'hidden' },
   small: { fontSize: 12, color: colors.textSecondary },
-  name: { color: colors.textPrimary },
+  details: { paddingLeft: 40, paddingTop: 4, fontSize: 12, color: colors.textSecondary },
+  live: { fontSize: 11, fontWeight: '800', color: '#bb2020' },
+  name: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.textSecondary },
   bold: { fontWeight: '600', color: colors.primary },
-  winner: { fontWeight: '700', color: colors.success },
+  winner: { fontWeight: '700', color: colors.primary },
+  score: { fontSize: 13, width: 22, lineHeight: 20, textAlign: 'center', borderRadius: 4, color: colors.textSecondary },
+  winningScore: { fontWeight: '700', backgroundColor: '#dcf5e6', color: colors.success },
 });

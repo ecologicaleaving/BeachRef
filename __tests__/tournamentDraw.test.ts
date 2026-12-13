@@ -37,3 +37,29 @@ it('opens on the live stage and shows future slots, results and byes', async () 
   expect(screen.getByText('Bye')).toBeTruthy();
   expect(screen.queryByText('0')).toBeNull();
 });
+
+it('filters live games and individual rounds, and resets the filter on stage change', async () => {
+  const matches = VisResponseParser.parseBeachMatches(xml, '8193');
+  await renderAsync(React.createElement(TournamentDraw, { matches, loading: false }));
+  fireEvent.press(screen.getByText('Live 1'));
+  expect(screen.queryByText('Winner of #2')).toBeNull();
+  expect(screen.getByText('LIVE')).toBeTruthy();
+  fireEvent.press(screen.getByText('Gold'));
+  expect(screen.queryByText('LIVE')).toBeNull();
+  expect(screen.getByText('Winner of #2')).toBeTruthy();
+  fireEvent.press(screen.getByText('All'));
+  expect(screen.getByText('LIVE')).toBeTruthy();
+  fireEvent.press(screen.getByText('SF'));
+  fireEvent.press(screen.getByText('Pools'));
+  expect(screen.getByText('Two')).toBeTruthy();
+});
+
+it('keeps the origin of a known team collapsed until the game is opened', async () => {
+  const matches = VisResponseParser.parseBeachMatches(xml.replace('No="14"', 'No="14" TeamAName="Team X"'), '8193');
+  await renderAsync(React.createElement(TournamentDraw, { matches, loading: false }));
+  expect(screen.queryByText('Winner of #2')).toBeNull();
+  fireEvent.press(screen.getByText('Team X'));
+  expect(screen.getByText('Winner of #2')).toBeTruthy();
+  fireEvent.press(screen.getByText('Team X'));
+  expect(screen.queryByText('Winner of #2')).toBeNull();
+});

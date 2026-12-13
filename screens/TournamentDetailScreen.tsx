@@ -1883,7 +1883,7 @@ const TournamentDetailScreenContent: React.FC = () => {
             <ActivityIndicator size="large" color="#FF6B35" />
             <Text style={styles.loadingText}>Loading tournament details...</Text>
           </View>
-        ) : (
+        ) : activeTab !== 'draw' && (
           <View>
             {/* Use unified TournamentCard component without extra wrappers */}
             <TournamentCard

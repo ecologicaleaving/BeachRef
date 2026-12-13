@@ -9,7 +9,7 @@ import {
 import { TournamentCore } from '../../../types/tournament-v2';
 import { FlagImage } from '../../FlagImage';
 import { DefaultTournamentService } from '../../../services/DefaultTournamentService';
-import { getStatusColorWithText, determineTournamentStatus } from '../../../utils/statusColors';
+import { eventStatus, type EventStatus } from '../../../utils/eventStatus';
 import { colors, designTokens } from '../../../theme/tokens';
 
 export interface TournamentCardProps {
@@ -18,6 +18,7 @@ export interface TournamentCardProps {
   showDefaultToggle?: boolean;
   showStatusBadge?: boolean;
   compact?: boolean;
+  status?: EventStatus;
 }
 
 /**
@@ -29,6 +30,7 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
   onPress,
   showDefaultToggle = false,
   showStatusBadge = true,
+  status,
   compact = false
 }) => {
   const [isDefault, setIsDefault] = useState(false);
@@ -74,7 +76,7 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
   const formatDate = (dateStr?: string, includeYear = true) => {
     if (!dateStr) return '';
     try {
-      const date = new Date(dateStr);
+      const date = new Date(dateStr.slice(0, 10) + 'T12:00:00');
       const day = date.getDate().toString().padStart(2, '0');
       const month = date.toLocaleDateString('en-US', { month: 'short' });
       const year = date.getFullYear();
@@ -84,39 +86,7 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
     }
   };
 
-  // Get tournament status and colors - using same logic as TournamentSelectionScreen
-  const getTournamentStatus = (tournament: TournamentCore): 'SCHEDULED' | 'LIVE NOW' | 'COMPLETED' => {
-    if (!tournament.dates?.startDate || !tournament.dates?.endDate) return 'SCHEDULED';
-
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const start = new Date(tournament.dates.startDate);
-    const end = new Date(tournament.dates.endDate);
-
-    // Set start and end to date-only for consistent comparison
-    const startDateOnly = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-    const endDateOnly = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-
-    // Tournament is currently active (same logic as TournamentSelectionScreen)
-    if (startDateOnly <= today && today <= endDateOnly) {
-      return 'LIVE NOW';
-    }
-
-    // Tournament has ended
-    if (today > endDateOnly) {
-      return 'COMPLETED';
-    }
-
-    // Tournament is upcoming
-    if (today < startDateOnly) {
-      return 'SCHEDULED';
-    }
-
-    // Fallback
-    return 'SCHEDULED';
-  };
-
-  const tournamentStatusText = getTournamentStatus(tournament);
+  const tournamentStatusText = status ?? eventStatus(tournament.dates?.startDate, tournament.dates?.endDate);
   const canBeDefault = tournamentStatusText === 'LIVE NOW';
 
   
@@ -267,7 +237,7 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
     if (startDate && endDate) {
       const start = formatDate(startDate, false);
       const end = formatDate(endDate, false);
-      const year = new Date(startDate).getFullYear();
+      const year = startDate.slice(0, 4);
       return `${start} - ${end} ${year}`;
     }
     

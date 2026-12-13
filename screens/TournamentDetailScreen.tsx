@@ -1,3 +1,4 @@
+import { useEventStatuses } from '../hooks/useEventStatuses';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -551,50 +552,8 @@ const TournamentDetailScreenContent: React.FC = () => {
     }
   }, [tournamentData, visNo, completeTournamentData, isMinimalTournament]);
 
-  // Define getTournamentStatus early to avoid temporal dead zone issues
-  const getTournamentStatus = React.useCallback(() => {
-    // Use the same logic as TournamentSelectionScreen for consistency
-    const startDate = tournament.dates?.startDate;
-    const endDate = tournament.dates?.endDate;
-
-    if (!startDate) {
-      return 'SCHEDULED';
-    }
-
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const startDateOnly = startDate.split('T')[0];
-
-    if (today < startDateOnly) {
-      return 'SCHEDULED';
-    }
-
-    if (endDate) {
-      const endDateOnly = endDate.split('T')[0];
-
-      if (today > endDateOnly) {
-        return 'COMPLETED';
-      }
-      if (today >= startDateOnly && today <= endDateOnly) {
-        return 'LIVE NOW';
-      }
-    } else {
-      // Only start date available - consider live for reasonable duration
-      const start = new Date(startDate);
-      const weekAfter = new Date(start);
-      weekAfter.setDate(start.getDate() + 7);
-
-      const now = new Date();
-      if (now >= start && now <= weekAfter) {
-        return 'LIVE NOW';
-      }
-      if (now > weekAfter) {
-        return 'COMPLETED';
-      }
-    }
-
-    return 'SCHEDULED';
-  }, [tournament.dates?.startDate, tournament.dates?.endDate]);
+  const statusForEvent = useEventStatuses([tournament]);
+  const getTournamentStatus = React.useCallback(() => statusForEvent(tournament), [statusForEvent, tournament]);
 
   // Hybrid tournament data management - use hook for enhanced caching and real-time updates
   // Only use tournament hook if feature flag is enabled
@@ -660,12 +619,6 @@ const TournamentDetailScreenContent: React.FC = () => {
 
     return removeListener;
   }, [tournament.visNo]);
-
-  // Check if tournament can be set as default (only LIVE tournaments)
-  const tournamentStatus = DefaultTournamentService.getTournamentStatus(
-    tournament.dates?.startDate,
-    tournament.dates?.endDate
-  );
 
   // Handle default switch toggle
   const handleDefaultToggle = async (value: boolean) => {
@@ -1888,6 +1841,7 @@ const TournamentDetailScreenContent: React.FC = () => {
             {/* Use unified TournamentCard component without extra wrappers */}
             <TournamentCard
               tournament={detailedTournament || tournament}
+              status={getTournamentStatus()}
               onPress={() => { }} // No action needed since we're already on the detail screen
               showDefaultToggle={true}
               showStatusBadge={true}
@@ -2124,8 +2078,8 @@ const TournamentDetailScreenContent: React.FC = () => {
                     getLiveScore={getLiveScore}
                     // Hybrid hook features - provide tournament code for enhanced caching and real-time updates
                     tournamentCode={enhancedTournament?.visNo}
-                    enableRealTime={getTournamentStatus() === 'LIVE' || getTournamentStatus() === 'SCHEDULED'}
-                    enableLiveScores={getTournamentStatus() === 'LIVE'}
+                    enableRealTime={getTournamentStatus() === 'LIVE NOW' || getTournamentStatus() === 'SCHEDULED'}
+                    enableLiveScores={getTournamentStatus() === 'LIVE NOW'}
                     tournamentTimezone={(() => {
                       try {
                         // Use the comprehensive timezone detection system

@@ -1,3 +1,5 @@
+import { queryClient } from '../lib/queryClient';
+import { completionKey, eventStatus } from '../utils/eventStatus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TournamentCore } from '../types/tournament-v2';
 
@@ -39,7 +41,7 @@ export class DefaultTournamentService {
     // Check if tournament is LIVE using structured dates
     const startDate = tournament.dates?.startDate;
     const endDate = tournament.dates?.endDate;
-    const status = this.getTournamentStatus(startDate, endDate);
+    const status = this.getTournamentStatus(startDate, endDate, tournament.visNo);
     if (status !== 'LIVE NOW') {
       return {
         success: false,
@@ -71,7 +73,7 @@ export class DefaultTournamentService {
 
       // Check if tournament has finished and auto-clear if so
       if (defaultTournament.dates?.startDate || defaultTournament.dates?.endDate) {
-        const status = this.getTournamentStatus(defaultTournament.dates.startDate, defaultTournament.dates.endDate);
+        const status = this.getTournamentStatus(defaultTournament.dates.startDate, defaultTournament.dates.endDate, defaultTournament.visNo);
         if (status === 'COMPLETED') {
           await this.clearDefaultTournament();
           return null;
@@ -126,36 +128,8 @@ export class DefaultTournamentService {
    * Get tournament status based on dates
    * Using same logic as TournamentCard to ensure consistency
    */
-  static getTournamentStatus(startDate?: string, endDate?: string): string {
-    if (!startDate || !endDate) {
-      return 'SCHEDULED';
-    }
-
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-
-    // Set start and end to date-only for consistent comparison
-    const startDateOnly = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-    const endDateOnly = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-
-    // Tournament is currently active (same logic as TournamentCard)
-    if (startDateOnly <= today && today <= endDateOnly) {
-      return 'LIVE NOW';
-    }
-
-    // Tournament has ended
-    if (today > endDateOnly) {
-      return 'COMPLETED';
-    }
-
-    // Tournament is upcoming
-    if (today < startDateOnly) {
-      return 'SCHEDULED';
-    }
-
-    // Fallback
-    return 'SCHEDULED';
+  static getTournamentStatus(startDate?: string, endDate?: string, eventNo?: string): string {
+    const complete = eventNo ? queryClient.getQueryData<boolean>(completionKey(eventNo, endDate)) : undefined;
+    return eventStatus(startDate, endDate, complete);
   }
 }

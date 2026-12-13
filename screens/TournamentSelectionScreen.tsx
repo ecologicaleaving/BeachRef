@@ -1,3 +1,4 @@
+import { useEventStatuses } from '../hooks/useEventStatuses';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -555,37 +556,7 @@ const TournamentSelectionScreen: React.FC = () => {
     }
   };
 
-  // Get tournament status based on dates - using date-only comparison to match utils/statusColors.ts
-  const getTournamentStatus = (tournament: TournamentCore): 'SCHEDULED' | 'LIVE NOW' | 'COMPLETED' => {
-    if (!tournament.dates?.startDate || !tournament.dates?.endDate) return 'SCHEDULED';
-
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const start = new Date(tournament.dates.startDate);
-    const end = new Date(tournament.dates.endDate);
-
-    // Set start and end to date-only for consistent comparison
-    const startDateOnly = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-    const endDateOnly = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-
-    // Tournament is currently active (same logic as utils/statusColors.ts)
-    if (startDateOnly <= today && today <= endDateOnly) {
-      return 'LIVE NOW';
-    }
-
-    // Tournament has ended
-    if (today > endDateOnly) {
-      return 'COMPLETED';
-    }
-
-    // Tournament is upcoming
-    if (today < startDateOnly) {
-      return 'SCHEDULED';
-    }
-
-    // Fallback
-    return 'SCHEDULED';
-  };
+  const getTournamentStatus = useEventStatuses(tournaments);
 
   // Get LIVE tournaments (currently active)
   const liveTournaments = tournaments.filter(tournament => {
@@ -826,7 +797,7 @@ const TournamentSelectionScreen: React.FC = () => {
     });
 
     return sections;
-  }, [tournaments, expandedSeasons, expandedMonths, activeStatusFilter, activeTypeFilter]);
+  }, [tournaments, expandedSeasons, expandedMonths, activeStatusFilter, activeTypeFilter, getTournamentStatus]);
 
   // Initialize expanded seasons and months - current year season open, current month open
   useEffect(() => {
@@ -902,6 +873,7 @@ const TournamentSelectionScreen: React.FC = () => {
       <View style={styles.tournamentCardWrapper}>
         <TournamentCard
           tournament={item}
+          status={getTournamentStatus(item)}
           onPress={() => handleTournamentPress(item)}
           showDefaultToggle={false}
           showStatusBadge={true}
@@ -1058,6 +1030,7 @@ const TournamentSelectionScreen: React.FC = () => {
           {liveTournaments.length === 1 ? (
             <TournamentCard
               tournament={liveTournaments[0]}
+              status={getTournamentStatus(liveTournaments[0])}
               onPress={() => handleTournamentPress(liveTournaments[0])}
               showDefaultToggle={false}
               showStatusBadge={true}
@@ -1075,6 +1048,7 @@ const TournamentSelectionScreen: React.FC = () => {
                 <View key={tournament.id} style={styles.liveCarouselItem}>
                   <TournamentCard
                     tournament={tournament}
+                    status={getTournamentStatus(tournament)}
                     onPress={() => handleTournamentPress(tournament)}
                     showDefaultToggle={false}
                     showStatusBadge={true}

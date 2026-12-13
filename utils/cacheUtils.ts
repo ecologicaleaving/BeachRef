@@ -53,6 +53,7 @@ export const CacheTTL = {
  */
 export function getMatchCacheTTL(tournamentStatus: string): number {
   switch (tournamentStatus?.toUpperCase()) {
+    case 'LIVE NOW':
     case 'LIVE':
     case 'RUNNING':
       return CacheTTL.MATCH_DATA_LIVE;

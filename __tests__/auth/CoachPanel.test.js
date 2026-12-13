@@ -113,3 +113,31 @@ test('exports only the selected day, including unsaved edits, without saving', a
   await act(async () => button('10 Dec 2026').props.onClick());
   expect(view.root.findAllByType('select')).toHaveLength(4);
 });
+
+test('keeps the restricted entry and the full board in English', async () => {
+  coachDraft.mockResolvedValue({ revision: 0, assignments: {} });
+  await renderPanel();
+  const entry = view.root.findByType('button');
+  expect(entry.children.join('')).toBe('Referee assignments · Restricted');
+  await act(async () => entry.props.onClick());
+  for (const tag of ['section', 'dialog']) {
+    const element = view.root.findByType(tag);
+    expect(element.props.lang).toBe('en');
+    expect(element.props.translate).toBe('no');
+    expect(element.props.className.split(' ')).toContain('notranslate');
+  }
+  expect(view.root.findByProps({ className: 'locale' }).children).toEqual([
+    'EN',
+  ]);
+  const buttons = view.root
+    .findAllByType('button')
+    .map((b) => b.children.join(''));
+  expect(buttons).toEqual(
+    expect.arrayContaining([
+      'Export to Excel',
+      'Save draft',
+      'Close',
+      'R1/R2 workload',
+    ]),
+  );
+});

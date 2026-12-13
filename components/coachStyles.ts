@@ -11,6 +11,7 @@ dialog.br-coach{position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;h
 .br-coach .top{background:#102f48;color:white}
 .br-coach .top button{background:#234a65;border-color:#52738a}
 .br-coach h2{font-size:21px;margin:0}
+.br-coach .locale{font-size:12px;vertical-align:middle;letter-spacing:1px;padding:2px 5px;border:1px solid #6b879e;color:#e4f2fc;border-radius:4px}
 .br-coach small{display:block;font-size:13px;color:#526a7b}
 .br-coach .top small{color:#c6dce9}
 .br-coach .end{margin-left:auto}

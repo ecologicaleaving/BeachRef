@@ -354,14 +354,21 @@ function Editor({
     );
   }
   return (
-    <section lang="en" style={{ marginBottom: 12 }}>
+    <section
+      lang="en"
+      translate="no"
+      className="notranslate"
+      style={{ marginBottom: 12 }}
+    >
       <button style={button} disabled={busy} onClick={load}>
         Referee assignments · Restricted
       </button>
       {!open && <span role="status"> {busy ? 'Loading…' : message}</span>}
       {open && (
         <dialog
-          className="br-coach"
+          className="br-coach notranslate"
+          lang="en"
+          translate="no"
           ref={dialog}
           aria-label="Referee assignments"
           onCancel={(e) => {
@@ -372,7 +379,9 @@ function Editor({
           <style>{coachStyles}</style>
           <div className="bar top">
             <div>
-              <h2>Referee assignments</h2>
+              <h2>
+                Referee assignments <span className="locale">EN</span>
+              </h2>
               <small>
                 {tournament || 'Tournament ' + event} · Private draft · VIS
                 read-only

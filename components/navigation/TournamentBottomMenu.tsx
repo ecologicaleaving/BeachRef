@@ -2,19 +2,23 @@ import { usePathname, useRouter } from 'expo-router';
 // Deep subpath imports avoid pulling in the full lucide-react-native icon
 // barrel (~3200 named exports) into the web bundle — see issue #32.
 import Calendar from 'lucide-react-native/dist/esm/icons/calendar';
+import Network from 'lucide-react-native/dist/esm/icons/network';
 import Users from 'lucide-react-native/dist/esm/icons/users';
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { shadowPresets } from '../../theme/shadows';
 import { colors } from '../../theme/tokens';
 
+export type TournamentTab = 'schedule' | 'draw' | 'officials';
+
 interface TournamentBottomMenuProps {
-  activeTab?: 'schedule' | 'officials';
-  onTabChange?: (tab: 'schedule' | 'officials') => void;
+  activeTab?: TournamentTab;
+  onTabChange?: (tab: TournamentTab) => void;
 }
 
 interface MenuItemConfig {
-  key: string;
+  key: TournamentTab;
+  label: string;
   IconComponent: React.ComponentType<any>;
   route?: string;
 }
@@ -29,11 +33,18 @@ export const TournamentBottomMenu: React.FC<TournamentBottomMenuProps> = ({
   const menuItems: MenuItemConfig[] = [
     {
       key: 'schedule',
+      label: 'Schedule',
       IconComponent: Calendar,
       route: '/tournament-detail'
     },
     {
+      key: 'draw',
+      label: 'Pools & Draw',
+      IconComponent: Network,
+    },
+    {
       key: 'officials',
+      label: 'Officials',
       IconComponent: Users,
       route: '/tournament-ref'
     }
@@ -57,7 +68,7 @@ export const TournamentBottomMenu: React.FC<TournamentBottomMenuProps> = ({
   const handlePress = (item: MenuItemConfig) => {
     if (onTabChange) {
       // If we have a tab change handler, use it instead of navigation
-      onTabChange(item.key as any);
+      onTabChange(item.key);
     } else if (item.route) {
       // Otherwise, navigate normally
       router.push(item.route as any);
@@ -72,6 +83,8 @@ export const TournamentBottomMenu: React.FC<TournamentBottomMenuProps> = ({
         return (
           <TouchableOpacity
             key={item.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
             style={[styles.menuItem, active && styles.activeMenuItem]}
             onPress={() => handlePress(item)}
             activeOpacity={0.7}
@@ -80,6 +93,7 @@ export const TournamentBottomMenu: React.FC<TournamentBottomMenuProps> = ({
               size={20}
               color={active ? '#FFFFFF' : 'rgba(255, 255, 255, 0.5)'}
             />
+            <Text style={{ color: active ? '#fff' : '#cbd5e1', fontSize: 12 }}>{item.label}</Text>
           </TouchableOpacity>
         );
       })}

@@ -497,6 +497,8 @@ export class VisResponseParser {
       round,
       roundPhase: roundPhase,
       roundName: roundName,
+      teamAType: this.extractXmlAttribute(matchXml, 'TeamAType'),
+      teamBType: this.extractXmlAttribute(matchXml, 'TeamBType'),
       phaseCode: this.extractXmlAttribute(matchXml, 'Phase'),
       status,
       rawStatus, // Preserve original VIS status (numeric or string)

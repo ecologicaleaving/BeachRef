@@ -33,7 +33,8 @@ import { MatchListV2 } from '../components/MatchList/MatchListV2';
 import { TournamentCard } from '../components/entities/Tournament';
 import { LiveScoreCard } from '../components/live-score/LiveScoreCard';
 import NavigationHeader from '../components/navigation/NavigationHeader';
-import { TournamentBottomMenu } from '../components/navigation/TournamentBottomMenu';
+import { TournamentDraw } from '../components/TournamentDraw';
+import { TournamentBottomMenu, type TournamentTab } from '../components/navigation/TournamentBottomMenu';
 import { TournamentRefereeList } from '../components/referee/TournamentRefereeList';
 import { featureFlags } from '../hooks/compatibility/FeatureFlags';
 import { AssignmentStatusProvider, useAssignmentStatus } from '../hooks/useAssignmentStatus';
@@ -304,11 +305,11 @@ const TournamentDetailScreenContent: React.FC = () => {
   const { tournamentData, tab, visNo } = useLocalSearchParams<{ tournamentData?: string; tab?: string; visNo?: string }>();
 
   // Tab state for bottom menu
-  const [activeTab, setActiveTab] = useState<'schedule' | 'officials'>('schedule');
+  const [activeTab, setActiveTab] = useState<TournamentTab>('schedule');
 
   // Set active tab based on URL parameter
   useEffect(() => {
-    if (tab === 'schedule' || tab === 'officials') {
+    if (tab === 'schedule' || tab === 'officials' || tab === 'draw') {
       setActiveTab(tab);
     }
   }, [tab]);
@@ -388,7 +389,7 @@ const TournamentDetailScreenContent: React.FC = () => {
     }
 
     // Only autoscroll on matches or schedule panel (where match list is shown)
-    if (activeTab !== 'matches' && activeTab !== 'schedule') {
+    if (activeTab !== 'schedule') {
       return;
     }
 
@@ -480,7 +481,7 @@ const TournamentDetailScreenContent: React.FC = () => {
     matchPositions.current[matchId] = y;
 
     // Try autoscroll when new position is recorded
-    if (matches && matches.length > 0 && (activeTab === 'matches' || activeTab === 'schedule')) {
+    if (matches && matches.length > 0 && activeTab === 'schedule') {
       setTimeout(() => {
         attemptAutoScroll(matches);
       }, 100);
@@ -1171,7 +1172,7 @@ const TournamentDetailScreenContent: React.FC = () => {
   };
 
   // Load matches for the tournament - OPTIMIZED API FLOW with CACHE-FIRST LOADING
-  const loadMatches = async () => {
+  const loadMatches = async (forceRefresh = false) => {
     // Prevent multiple simultaneous calls
     if (loadMatchesInProgress) {
       return;
@@ -1187,7 +1188,7 @@ const TournamentDetailScreenContent: React.FC = () => {
 
     try {
       // STEP 1: Check cache first for matches (with year parameter)
-      const cachedMatches = await TournamentMatchCache.getCachedMatches(tournament.visNo, tournamentYear);
+      const cachedMatches = forceRefresh ? null : await TournamentMatchCache.getCachedMatches(tournament.visNo, tournamentYear);
 
       if (cachedMatches) {
         console.log(`[loadMatches] Cache HIT: ${cachedMatches.length} matches`);
@@ -1647,7 +1648,7 @@ const TournamentDetailScreenContent: React.FC = () => {
 
   // Trigger autoscroll when matches are loaded
   useEffect(() => {
-    if (matches && matches.length > 0 && !matchesLoading && (activeTab === 'matches' || activeTab === 'schedule')) {
+    if (matches && matches.length > 0 && !matchesLoading && activeTab === 'schedule') {
       // Reset retry counter for new attempt
       autoscrollRetryCount.current = 0;
 
@@ -1711,7 +1712,7 @@ const TournamentDetailScreenContent: React.FC = () => {
       // Refresh tournament display data, matches, and referee list while preserving filters
       await Promise.all([
         loadTournamentDisplayData(),
-        loadMatches(),
+        loadMatches(true),
         loadRefereeList()
       ]);
 
@@ -1849,7 +1850,9 @@ const TournamentDetailScreenContent: React.FC = () => {
     <View style={styles.container}>
       <NavigationHeader
         title={tournament?.name}
-        subtitle={activeTab === 'schedule' ? 'Schedule & Results' : 'Officials'}
+        subtitle={activeTab === 'schedule' ? 'Schedule & Results' : activeTab === 'draw' ? 'Pools & Draw' : 'Officials'}
+        showRefreshButton={activeTab === 'draw'}
+        onRefreshPress={() => loadMatches(true)}
         showBackButton={true}
         onBackPress={() => router.back()}
         onHomePress={() => router.push('/')}
@@ -1861,7 +1864,7 @@ const TournamentDetailScreenContent: React.FC = () => {
         ref={scrollViewRef}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollViewContent}
-        stickyHeaderIndices={[1]} // Make the filters section sticky (always index 1)
+        stickyHeaderIndices={activeTab === 'schedule' ? [1] : []}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -2191,6 +2194,10 @@ const TournamentDetailScreenContent: React.FC = () => {
               </View>
             )}
 
+            {activeTab === 'draw' && (
+              <TournamentDraw matches={matches ?? []} loading={matchesLoading || matches === null} />
+            )}
+
             {/* Officials Tab Content */}
             {activeTab === 'officials' && (
               <View style={[styles.tabContent, styles.tabContentSpacing]}>
@@ -2223,7 +2230,7 @@ const TournamentDetailScreenContent: React.FC = () => {
       <TournamentBottomMenu
         activeTab={activeTab}
         onTabChange={(tab) => {
-          // Switch between all tabs locally
+          scrollViewRef.current?.scrollTo({ y: 0, animated: false });
           setActiveTab(tab);
         }}
       />

@@ -110,6 +110,10 @@ export interface BeachMatchCore extends VisEntity {
 
   /** Round name (alias for round) - VIS API compatibility */
   readonly roundName?: string;
+  readonly roundPhase?: string;
+  /** VIS draw slots, e.g. <Winner NoMatch="53" />. */
+  readonly teamAType?: string;
+  readonly teamBType?: string;
 
   /** Match phase code for bracket position */
   readonly phaseCode?: string;

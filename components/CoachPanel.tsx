@@ -1,3 +1,4 @@
+import { assignmentDate } from '../utils/assignmentDate';
 import { coachStyles } from './coachStyles';
 import React, { useEffect, useState } from 'react';
 import type { BeachMatchCore } from '../types/match-v2';
@@ -88,18 +89,18 @@ function Editor({
         local(a).localeCompare(local(b)) ||
         String(a.court?.courtNumber).localeCompare(
           String(b.court?.courtNumber),
-          'it',
+          'en',
           { numeric: true },
         ),
     );
   const dates = Array.from(
-    new Set(games.map((m) => local(m).slice(0, 10) || 'Da definire')),
+    new Set(games.map((m) => local(m).slice(0, 10) || 'TBD')),
   );
   const selected = dates.includes(day)
     ? day
-    : (dates.find((d) => d !== 'Da definire') ?? dates[0]);
+    : (dates.find((d) => d !== 'TBD') ?? dates[0]);
   const list = games.filter(
-    (m) => (local(m).slice(0, 10) || 'Da definire') === selected,
+    (m) => (local(m).slice(0, 10) || 'TBD') === selected,
   );
   const pair = (m: BeachMatchCore): Pair =>
     draft.assignments[m.visNo] ?? ['', ''];
@@ -137,7 +138,7 @@ function Editor({
       setRefs(roster);
       toggle(true);
     } catch {
-      say('Elenco arbitri VIS non disponibile. Riprova.');
+      say('Could not load the referee list from VIS. Please try again.');
     } finally {
       wait(false);
     }
@@ -148,7 +149,7 @@ function Editor({
       lastSaved.current = await coachDraft(event, draft);
       set(lastSaved.current);
       mark(false);
-      say('Bozza salvata');
+      say('Draft saved');
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code === '42501') {
@@ -157,8 +158,8 @@ function Editor({
       }
       say(
         code === '40001'
-          ? 'Esiste una versione più recente. Ricarica la pagina prima di modificare.'
-          : 'Salvataggio non riuscito. Riprova.',
+          ? 'A newer draft is available. Reload the page before editing.'
+          : 'Could not save the draft. Please try again.',
       );
     } finally {
       wait(false);
@@ -194,7 +195,7 @@ function Editor({
     if (
       !busy &&
       (!dirty ||
-        window.confirm('Chiudere senza salvare? Le modifiche andranno perse.'))
+        window.confirm('Close without saving? You will lose your changes.'))
     ) {
       if (dirty) {
         set(lastSaved.current);
@@ -210,10 +211,11 @@ function Editor({
   const time = (m: BeachMatchCore) => local(m).slice(11) || '–';
   const gender = (m: BeachMatchCore) => {
     const g = String(m.tournamentGenderText || m.tournamentGender || '');
-    return ['1', 'W', 'Women'].includes(g) ? 'F' : g === '0' ? 'M' : g;
+    if (['1', 'F', 'W', 'WOMEN'].includes(g.toUpperCase())) return 'W';
+    return ['0', 'M', 'MEN'].includes(g.toUpperCase()) ? 'M' : g;
   };
   const courts = Array.from(new Set(list.map(court))).sort((a, b) =>
-    a.localeCompare(b, 'it', { numeric: true }),
+    a.localeCompare(b, 'en', { numeric: true }),
   );
   const times = Array.from(new Set(list.map(time)));
   const name = (r: EventReferee) =>
@@ -233,9 +235,10 @@ function Editor({
   const issue = (m: BeachMatchCore) => {
     const codes = [m.team1?.countryCode, m.team2?.countryCode];
     const warnings = [];
-    if (conflict(m)) warnings.push('Sovrapposizione o arbitro fuori elenco');
+    if (conflict(m))
+      warnings.push('Double booking or referee missing from the roster');
     if (!local(m) || !codes.every(Boolean))
-      warnings.push('Orario o federazione da verificare');
+      warnings.push('Check the start time or federation');
     if (
       people.some(
         (r) =>
@@ -244,14 +247,12 @@ function Editor({
           codes.includes(r.federation),
       )
     )
-      warnings.push('Stessa federazione');
+      warnings.push('Referee and team share a federation');
     return warnings.join(' · ');
   };
   const teams = (m: BeachMatchCore) =>
     [m.team1, m.team2].map(
-      (t) =>
-        [t?.countryCode, t?.teamName].filter(Boolean).join(' ') ||
-        'Da definire',
+      (t) => [t?.countryCode, t?.teamName].filter(Boolean).join(' ') || 'TBD',
     );
   const number = (m: BeachMatchCore) =>
     String(m.noInTournament || m.matchCode || m.visNo);
@@ -264,7 +265,7 @@ function Editor({
       await downloadDay({
         event,
         date: selected,
-        tournament: tournament || 'Torneo ' + event,
+        tournament: tournament || 'Tournament ' + event,
         referees: people,
         games: list.map((m) => ({
           time: time(m),
@@ -277,7 +278,7 @@ function Editor({
         })),
       });
     } catch {
-      setExportError('Esportazione non riuscita. Riprova.');
+      setExportError('Could not export the workbook. Please try again.');
     } finally {
       setExporting(false);
     }
@@ -292,9 +293,9 @@ function Editor({
     return (
       <article key={m.visNo}>
         <div className="game">
-          <span className="mobile">Campo {court(m)} · </span>
+          <span className="mobile">Court {court(m)} · </span>
           {gender(m) && (
-            <b className={gender(m) === 'F' ? 'w' : ''}>{gender(m)}</b>
+            <b className={gender(m) === 'W' ? 'w' : ''}>{gender(m)}</b>
           )}
           <strong>
             {m.team1?.countryCode || '—'} – {m.team2?.countryCode || '—'}
@@ -311,9 +312,9 @@ function Editor({
               className={id ? '' : 'blank'}
               aria-label={
                 time(m) +
-                ' campo ' +
+                ' court ' +
                 court(m) +
-                ' gara ' +
+                ' match ' +
                 number(m) +
                 ' R' +
                 (i + 1)
@@ -322,16 +323,16 @@ function Editor({
               value={id}
               onChange={(e) => change(m, i, e.target.value)}
             >
-              <option value="">Da designare</option>
+              <option value="">Unassigned</option>
               {id && !people.some((r) => r.id === id) && (
-                <option value={id}>Fuori elenco · {id}</option>
+                <option value={id}>Not on roster · {id}</option>
               )}
               {people.map((r) => {
                 const used = pair(m)[1 - i] === r.id || busyElsewhere(m, r.id);
                 return (
                   <option key={r.id} value={r.id} disabled={used}>
                     {r.name} · {r.federation}
-                    {used ? ' · occupato' : ''}
+                    {used ? ' · unavailable' : ''}
                   </option>
                 );
               })}
@@ -344,7 +345,7 @@ function Editor({
         {vis && (
           <details>
             <summary style={{ cursor: 'pointer', fontSize: 13, marginTop: 5 }}>
-              Arbitri VIS
+              VIS referee assignments
             </summary>
             <small>{vis}</small>
           </details>
@@ -353,16 +354,16 @@ function Editor({
     );
   }
   return (
-    <section style={{ marginBottom: 12 }}>
+    <section lang="en" style={{ marginBottom: 12 }}>
       <button style={button} disabled={busy} onClick={load}>
-        Designazioni · Riservato
+        Referee assignments · Restricted
       </button>
-      {!open && <span role="status"> {busy ? 'Attendi…' : message}</span>}
+      {!open && <span role="status"> {busy ? 'Loading…' : message}</span>}
       {open && (
         <dialog
           className="br-coach"
           ref={dialog}
-          aria-label="Designazioni"
+          aria-label="Referee assignments"
           onCancel={(e) => {
             e.preventDefault();
             dismiss();
@@ -371,14 +372,14 @@ function Editor({
           <style>{coachStyles}</style>
           <div className="bar top">
             <div>
-              <h2>Designazioni</h2>
+              <h2>Referee assignments</h2>
               <small>
-                {tournament || 'Torneo ' + event} · Bozza privata · VIS in sola
-                lettura
+                {tournament || 'Tournament ' + event} · Private draft · VIS
+                read-only
               </small>
             </div>
             <button className="end" onClick={dismiss} disabled={busy}>
-              Chiudi
+              Close
             </button>
           </div>
           <div className="bar">
@@ -392,11 +393,10 @@ function Editor({
                     setExportError('');
                   }}
                 >
-                  {d.slice(0, 10).split('-').reverse().join('/')}
+                  {assignmentDate(d)}
                   {games.some(
                     (m) =>
-                      (local(m).slice(0, 10) || 'Da definire') === d &&
-                      conflict(m),
+                      (local(m).slice(0, 10) || 'TBD') === d && conflict(m),
                   )
                     ? ' ⚠'
                     : ''}
@@ -404,20 +404,20 @@ function Editor({
               ))}
             </div>
             <strong>
-              {complete}/{list.length} gare complete
+              {complete}/{list.length} matches fully assigned
             </strong>
             <button
               className="end"
               aria-pressed={roster}
               onClick={() => showRoster(!roster)}
             >
-              {roster ? 'Nascondi carichi' : 'Carichi R1/R2'}
+              {roster ? 'Hide workload' : 'R1/R2 workload'}
             </button>
           </div>
           <div className={roster ? 'body with-roster' : 'body'}>
             <div className="scroll" key={selected}>
               {!list.length ? (
-                <p>Nessuna gara disponibile.</p>
+                <p>No matches available.</p>
               ) : (
                 <div
                   className="matrix"
@@ -426,10 +426,10 @@ function Editor({
                       '65px repeat(' + courts.length + ',minmax(222px,1fr))',
                   }}
                 >
-                  <div className="heading">Ora</div>
+                  <div className="heading">Time</div>
                   {courts.map((c) => (
                     <div className="heading" key={c}>
-                      Campo {c}
+                      Court {c}
                     </div>
                   ))}
                   {times.map((t) => (
@@ -452,10 +452,10 @@ function Editor({
                 <table>
                   <thead>
                     <tr>
-                      <th>Arbitro</th>
+                      <th>Referee</th>
                       <th>R1</th>
                       <th>R2</th>
-                      <th>Tot.</th>
+                      <th>Total</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -486,28 +486,26 @@ function Editor({
             <small role="status">
               {exportError ||
                 (blocked
-                  ? 'Controlla le giornate con ⚠'
+                  ? 'Review days marked with ⚠'
                   : busy
-                    ? 'Salvataggio…'
+                    ? 'Saving…'
                     : message ||
-                      (dirty
-                        ? 'Modifiche non salvate'
-                        : 'Orari locali del torneo'))}
+                      (dirty ? 'Unsaved changes' : 'Tournament local time'))}
             </small>
             <button
               className="end"
               disabled={!list.length || exporting}
               onClick={excel}
-              title="Scarica la giornata selezionata, comprese le modifiche non salvate"
+              title="Download the selected day, including unsaved changes"
             >
-              {exporting ? 'Preparazione…' : 'Esporta Excel'}
+              {exporting ? 'Preparing…' : 'Export to Excel'}
             </button>
             <button
               className="save"
               disabled={!dirty || blocked || busy}
               onClick={save}
             >
-              Salva bozza
+              Save draft
             </button>
           </div>
         </dialog>

@@ -1,3 +1,4 @@
+import { assignmentDate } from './assignmentDate';
 import type { Workbook, Worksheet } from 'exceljs';
 
 export type DailyExport = {
@@ -44,8 +45,8 @@ export function buildDailyWorkbook(book: Workbook, day: DailyExport) {
       title,
       day.tournament +
         '   •   ' +
-        day.date.split('-').reverse().join('/') +
-        '   •   Bozza privata BeachRef',
+        assignmentDate(day.date) +
+        '   •   Private BeachRef draft',
     ].forEach((v, i) => {
       ws.mergeCells(i + 1, 1, i + 1, widths.length);
       const cell = ws.getCell(i + 1, 1);
@@ -78,51 +79,51 @@ export function buildDailyWorkbook(book: Workbook, day: DailyExport) {
     cell.alignment = { wrapText: true, vertical: 'middle', indent: 1 };
   }
   const ws = sheet(
-    'Gare',
-    'Designazioni arbitri · Orari locali',
-    [11, 11, 10, 12, 32, 32, 35, 35, 32],
+    'Matches',
+    'Referee assignments · Local time',
+    [12, 12, 15, 14, 32, 32, 35, 35, 32],
     [
-      'Ora',
-      'Campo',
-      'Cat.',
-      'Gara',
-      'Squadra A',
-      'Squadra B',
+      'Time',
+      'Court',
+      'Division',
+      'Match',
+      'Team A',
+      'Team B',
       'R1',
       'R2',
-      'Avvisi',
+      'Warnings',
     ],
     [
-      'Ora locale prevista',
-      'Numero del campo',
-      'M maschile, F femminile',
-      'Numero gara nel torneo',
-      'Federazione e coppia A',
-      'Federazione e coppia B',
-      'Primo arbitro. Scegli un nome dal menu.',
-      'Secondo arbitro. Scegli un nome dal menu.',
-      'Controlli al momento dello scaricamento. Non si aggiornano in Excel.',
+      'Scheduled start time in local tournament time',
+      'Court number',
+      'M for men, W for women',
+      'Match number in the tournament',
+      'Team A federation and players',
+      'Team B federation and players',
+      'First referee. Select a name from the list.',
+      'Second referee. Select a name from the list.',
+      'Warnings reflect the assignments at export time. Excel does not refresh them.',
     ],
   );
   const totals = sheet(
-    'Arbitri',
-    'Carichi arbitrali della giornata',
-    [38, 15, 15, 15, 15],
-    ['Arbitro', 'Federazione', 'R1', 'R2', 'Totale'],
+    'Referees',
+    'Daily referee workload',
+    [38, 20, 15, 15, 15],
+    ['Referee', 'Federation', 'R1', 'R2', 'Total'],
     [
-      'Nominativo usato nei menu delle gare',
-      'Codice federazione',
-      'Gare da primo arbitro',
-      'Gare da secondo arbitro',
-      'Totale incarichi del giorno',
+      'Name shown in the match assignment lists',
+      'Federation code',
+      'Matches as first referee',
+      'Matches as second referee',
+      'Total assignments for the day',
     ],
   );
   const names = new Map(day.referees.map((r) => [r.id, r.name]));
   const display = (id: string) =>
-    id ? names.get(id) || 'Fuori elenco ' + id : '';
+    id ? names.get(id) || 'Not on roster ' + id : '';
   book.definedNames.add(
-    'Arbitri!$A$4:$A$' + (3 + day.referees.length),
-    'ElencoArbitri',
+    'Referees!$A$4:$A$' + (3 + day.referees.length),
+    'RefereeList',
   );
   day.games.forEach((g, i) => {
     const row = ws.addRow([
@@ -143,9 +144,9 @@ export function buildDailyWorkbook(book: Workbook, day: DailyExport) {
         cell.dataValidation = {
           type: 'list',
           allowBlank: true,
-          formulae: ['ElencoArbitri'],
+          formulae: ['RefereeList'],
           showErrorMessage: true,
-          error: 'Seleziona un arbitro del torneo.',
+          error: 'Select a referee from the tournament roster.',
         };
     });
   });
@@ -154,7 +155,7 @@ export function buildDailyWorkbook(book: Workbook, day: DailyExport) {
     const n = i + 4;
     const count = (col: string, index: number) => ({
       formula:
-        'COUNTIF(Gare!$' +
+        'COUNTIF(Matches!$' +
         col +
         '$4:$' +
         col +
@@ -193,7 +194,7 @@ export async function downloadDay(day: DailyExport) {
   const link = document.createElement('a');
   link.href = url;
   link.download =
-    'BeachRef_' + day.event + '_' + day.date.replace(/ /g, '_') + '_v0.xlsx';
+    'BeachRef_' + day.event + '_' + day.date.replace(/ /g, '_') + '_v0.1.xlsx';
   document.body.appendChild(link);
   link.click();
   link.remove();

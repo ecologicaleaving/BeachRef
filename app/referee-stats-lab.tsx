@@ -1,24 +1,5 @@
-/**
- * Banco di lavoro delle statistiche arbitro (issue #91).
- *
- * NON e' collegata da nessuna parte: si raggiunge solo con l'indirizzo
- * diretto `/referee-stats-lab`. E' voluto — serve a guardare i dati aggregati
- * mentre il backfill li riempie, non a mostrarli agli utenti. La schermata per
- * gli utenti e' la issue #92, e passera' dai flag di `DbReadFlags`.
- *
- * Legge SOLO le quattro tabelle del modello di lettura. Partite, designazioni
- * e anagrafica restano chiuse: se questa pagina volesse mostrarle, non
- * potrebbe.
- *
- * Statistics require a signed-in identity (migration 037). Every Google
- * account has access; the database enforces read-only access and blocks anon.
- *
- * Usa `fetch` su PostgREST e non `@supabase/supabase-js` di proposito: sono
- * due GET senza autenticazione ne' realtime, e importare il client
- * trascinerebbe un chunk intero nel bundle web per nulla (vedi "Web bundle
- * weight" in CLAUDE.md).
- */
-
+/** Referee statistics are available to signed-in users via the side menu. */
+import { NavigationHeader } from '../components/navigation/NavigationHeader';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -155,6 +136,27 @@ async function leggi<T = Riga>(tabella: string, query: string): Promise<T[]> {
 }
 
 export default function RefereeStatsLab() {
+  return (
+    <View style={stili.pagina}>
+      <NavigationHeader
+        title="Statistics"
+        showStatusBar={false}
+        rightComponent={
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => router.canGoBack() ? router.back() : router.replace('/tournament-selection')}
+          >
+            <Text style={{ color: '#fff', fontWeight: '600' }}>Back</Text>
+          </Pressable>
+        }
+      />
+      <StatisticsContent />
+    </View>
+  );
+}
+
+function StatisticsContent() {
   const [carriera, setCarriera] = useState<Riga[]>([]);
   const [stagionali, setStagionali] = useState<Riga[]>([]);
   const [perCategoria, setPerCategoria] = useState<PerCategoria[]>([]);

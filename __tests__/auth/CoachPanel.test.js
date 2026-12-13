@@ -18,12 +18,17 @@ jest.mock('../../services/OfficialsService', () => ({
 }));
 
 const matches = ['21', '22'].map((visNo) => ({
-  visNo, court: { courtNumber: visNo }, scheduled: { dateTimeTournament: '2026-12-10T10:00' },
-  team1: { countryCode: 'ITA' }, team2: { countryCode: 'BRA' },
+  visNo,
+  court: { courtNumber: visNo },
+  scheduled: { dateTimeTournament: '2026-12-10T10:00' },
+  team1: { countryCode: 'ITA' },
+  team2: { countryCode: 'BRA' },
 }));
 let view;
 async function renderPanel() {
-  await act(async () => { view = create(<CoachPanel event="7" matches={matches} />); });
+  await act(async () => {
+    view = create(<CoachPanel event="7" matches={matches} />);
+  });
 }
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -51,10 +56,60 @@ test('same slot and opposite role are blocked, draft uses VIS IDs', async () => 
   await act(async () => view.root.findByType('button').props.onClick());
   const selects = view.root.findAllByType('select');
   expect(selects).toHaveLength(4);
-  await act(async () => selects[0].props.onChange({target:{value:'101'}}));
+  await act(async () =>
+    selects[0].props.onChange({ target: { value: '101' } }),
+  );
   for (const select of selects.slice(1)) {
     expect(select.findAllByType('option')[1].props.disabled).toBe(true);
   }
-  await act(async () => view.root.findAllByType('button').at(-1).props.onClick());
-  expect(coachDraft).toHaveBeenLastCalledWith('7', {revision:0, assignments:{21:['101','']}});
+  await act(async () =>
+    view.root.findAllByType('button').at(-1).props.onClick(),
+  );
+  expect(coachDraft).toHaveBeenLastCalledWith('7', {
+    revision: 0,
+    assignments: { 21: ['101', ''] },
+  });
+});
+
+jest.mock('../../utils/coachWorkbook', () => ({ downloadDay: jest.fn() }));
+
+test('exports only the selected day, including unsaved edits, without saving', async () => {
+  const { downloadDay } = require('../../utils/coachWorkbook');
+  coachDraft.mockResolvedValue({ revision: 0, assignments: {} });
+  const tomorrow = {
+    ...matches[0],
+    visNo: '42',
+    scheduled: { dateTimeTournament: '2026-12-11T11:00' },
+  };
+  await act(async () => {
+    view = create(<CoachPanel event="7" matches={[...matches, tomorrow]} />);
+  });
+  await act(async () => view.root.findByType('button').props.onClick());
+  const button = (label) =>
+    view.root
+      .findAllByType('button')
+      .find((b) => b.children.join('') === label);
+  expect(view.root.findByType('dialog')).toBeTruthy();
+  await act(async () => button('11/12/2026').props.onClick());
+  await act(async () =>
+    view.root
+      .findAllByType('select')[1]
+      .props.onChange({ target: { value: '101' } }),
+  );
+  await act(async () => button('Esporta Excel').props.onClick());
+  expect(downloadDay).toHaveBeenCalledWith(
+    expect.objectContaining({
+      date: '2026-12-11',
+      games: [
+        expect.objectContaining({
+          number: '42',
+          pair: ['', '101'],
+          time: '11:00',
+        }),
+      ],
+    }),
+  );
+  expect(coachDraft).toHaveBeenCalledTimes(1);
+  await act(async () => button('10/12/2026').props.onClick());
+  expect(view.root.findAllByType('select')).toHaveLength(4);
 });

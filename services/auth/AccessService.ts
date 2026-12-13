@@ -269,3 +269,25 @@ export async function tokenCorrente(): Promise<string | null> {
   const s = await sessione();
   return s?.access_token ?? null;
 }
+
+export type CoachDraft = { revision: number; assignments: Record<string, [string, string]> };
+
+export async function coachDraft(event: string, next?: CoachDraft): Promise<CoachDraft> {
+  const sb = await client();
+  const { data, error } = await sb.rpc('coach_draft', {
+    p_event: event,
+    ...(next && { p_revision: next.revision, p_assignments: next.assignments }),
+  });
+  if (error || !data) throw error || new Error('Missing draft');
+  return data;
+}
+
+export async function watchCoachSession(reset: () => void) {
+  const sb = await client();
+  let previous = (await sb.auth.getSession()).data.session?.user.id;
+  return sb.auth.onAuthStateChange((event, session) => {
+    const current = session?.user.id;
+    if (current !== previous || event === 'USER_UPDATED' || event === 'SIGNED_OUT') reset();
+    previous = current;
+  }).data.subscription;
+}

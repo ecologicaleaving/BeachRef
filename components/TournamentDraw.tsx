@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { BeachMatchCore, MatchStatus } from '../types/match-v2';
+import { poolTable, withLiveScore } from '../utils/drawAnalysis';
+import type { BeachLive } from '../types/beach-live';
+import { KnockoutBracket } from './KnockoutBracket';
 import { colors } from '../theme/tokens';
 import { closed, shortRound, slotLabel, tournamentDraw } from '../utils/tournamentDraw';
 
@@ -24,7 +27,7 @@ function Game({ match }: { match: BeachMatchCore }) {
   const sources = [slotLabel(match.teamAType), slotLabel(match.teamBType)];
   const live = running(match);
   const finished = match.status === MatchStatus.FINISHED;
-  const result = finished && !sources.includes('Bye') ? match.result : undefined;
+  const result = (finished || live) && !sources.includes('Bye') ? match.result : undefined;
   const number = match.noInTournament || match.matchCode;
   const scores = result?.setScores ?? [];
   const sets = [];
@@ -43,7 +46,7 @@ function Game({ match }: { match: BeachMatchCore }) {
           {[match.team1, match.team2].map((team, i) => {
             const name = team.teamName === 'TBD' ? '' : team.teamName;
             const source = sources[i];
-            const winner = result?.winner === i + 1;
+            const winner = finished && result?.winner === i + 1;
             return (
               <View key={i}>
                 <View style={s.row}>
@@ -59,7 +62,7 @@ function Game({ match }: { match: BeachMatchCore }) {
         </View>
         <Text style={s.small}>{open ? '−' : '+'}</Text>
       </View>
-      {(open || (!live && !finished)) && (
+      {(open || !finished) && (
         <Text style={s.details}>{[match.status.toLowerCase(), match.court.courtNumber && `Court ${match.court.courtNumber}`,
           sets.join('  ')].filter(Boolean).join('  ·  ')}</Text>
       )}
@@ -126,8 +129,77 @@ function RoundList({ stage }: { stage: Stage }) {
   );
 }
 
-export function TournamentDraw({ matches, loading }: { matches: BeachMatchCore[]; loading: boolean }) {
-  const events = useMemo(() => tournamentDraw(matches), [matches]);
+function PoolView({ stage }: { stage: Stage }) {
+  const [selection, choose] = useState('');
+  const pool = stage.rounds.find(r => r.label === selection)
+    || stage.rounds.find(r => r.games.some(running)) || stage.rounds[0]!;
+  const { table, settled } = poolTable(pool.games);
+  return (
+    <>
+      <View style={s.options}>
+        {stage.rounds.map(r => (
+          <Choice key={r.label} compact label={shortRound(r.label)} selected={r === pool}
+            live={r.games.some(running)} onPress={() => choose(r.label)} />
+        ))}
+      </View>
+      <View style={s.card}>
+        <View style={s.heading}>
+          <Text style={s.headingText}>{pool.label} · Standings</Text>
+        </View>
+        <View style={s.stats}>
+          <Text style={s.place}>#</Text>
+          <Text style={[s.small, s.fill]}>Team</Text>
+          <Text style={s.record}>W–L</Text>
+          <Text style={s.record}>Sets</Text>
+          <Text style={s.points}>Points</Text>
+        </View>
+        {table.map(row => (
+          <View key={row.country + ':' + row.name} style={s.stats}>
+            <Text style={s.place}>{row.won + row.lost ? row.place : '–'}</Text>
+            <View style={s.fill}>
+              <Text style={s.team}>{row.name}</Text>
+              {!!row.country && <Text style={s.small}>{row.country}</Text>}
+            </View>
+            <Text style={s.record}>{row.won}–{row.lost}</Text>
+            <Text style={s.record}>{row.setsFor}–{row.setsAgainst}</Text>
+            <Text style={s.points}>{row.complete ? row.pointsFor + '–' + row.pointsAgainst : '–'}</Text>
+          </View>
+        ))}
+        <Text style={s.note}>{!table.length ? 'Teams pending in VIS.' : settled
+          ? 'Calculated from the winners’ and elimination matches. Points show rallies won and lost.'
+          : 'Provisional · Completed matches only. Ordered by wins, fewer losses, then set and rally ratios when available.'}</Text>
+      </View>
+      <View style={s.card}>
+        <View style={s.heading}>
+          <Text style={s.headingText}>{pool.label} · Matches · {pool.games.filter(closed).length}/{pool.games.length}</Text>
+        </View>
+        {pool.games.map(game => <Game key={game.visNo} match={game} />)}
+      </View>
+    </>
+  );
+}
+
+function StageView({ stage }: { stage: Stage }) {
+  const [visual, setVisual] = useState(false);
+  const pools = stage.label === 'Pools';
+  return (
+    <>
+      <View style={s.options}>
+        <Choice label="Match list" selected={!visual} onPress={() => setVisual(false)} />
+        <Choice label={pools ? 'Standings' : 'Bracket'} selected={visual} onPress={() => setVisual(true)} />
+      </View>
+      {!visual ? <RoundList stage={stage} /> : pools
+        ? <PoolView stage={stage} /> : <KnockoutBracket rounds={stage.rounds} />}
+    </>
+  );
+}
+
+export function TournamentDraw({ matches, loading, getLiveScore }: {
+  matches: BeachMatchCore[]; loading: boolean; getLiveScore?: (no: number) => BeachLive | null;
+}) {
+  const events = useMemo(() => tournamentDraw(matches.map(m =>
+    getLiveScore && !closed(m) ? withLiveScore(m, getLiveScore(Number(m.visNo))) : m
+  )), [matches, getLiveScore]);
   const [eventId, setEventId] = useState('');
   const [selection, setSelection] = useState('');
   const event = events.find(e => e.id === eventId) || events.find(e => e.games.some(running)) || events[0];
@@ -158,12 +230,19 @@ export function TournamentDraw({ matches, loading }: { matches: BeachMatchCore[]
         {stages.map(g => <Choice key={g.label} label={g.label} selected={g === stage}
           live={g.games.some(running)} onPress={() => setSelection(g.label)} />)}
       </View>
-      <RoundList key={event.id + stage.label} stage={stage} />
+      <StageView key={event.id + stage.label} stage={stage} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  stats: { flexDirection: 'row', paddingVertical: 9, paddingHorizontal: 6, alignItems: 'center',
+    borderBottomWidth: 1, borderColor: '#e2e8f0' },
+  place: { width: 22, color: '#006b63', fontWeight: '700', textAlign: 'center', fontSize: 13 },
+  team: { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  record: { width: 38, fontSize: 12, textAlign: 'center', color: '#334155' },
+  points: { width: 62, fontSize: 12, textAlign: 'center', color: '#334155' },
+  note: { fontSize: 12, color: '#475569', lineHeight: 17, padding: 10 },
   panel: { padding: 10, gap: 9, width: '100%', maxWidth: 1440, alignSelf: 'center' },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   choice: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,

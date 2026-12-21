@@ -1,3 +1,5 @@
+import { TeamEntries } from '../components/TeamEntries';
+import type { DrawId, EntryTournament } from '../utils/upcomingDraws';
 import { useTournamentLevels, useGeography } from '../hooks/useTournamentLevels';
 import { levels } from '../utils/tournamentLevels';
 import { classifyDraw, matchesGeography, type Classification } from '../utils/tournamentGeography';
@@ -7,6 +9,7 @@ import { useEventStatuses } from '../hooks/useEventStatuses';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -46,6 +49,7 @@ interface TournamentSection {
 }
 
 const TournamentSelectionScreen: React.FC = () => {
+  const [entryCard, setEntryCard] = useState<EntryTournament | null>(null);
   const [calendar, setTournaments] = useState<TournamentCore[]>([]);
   const [eventLevels, setEventLevels] = useState<Map<string, Classification>>(new Map());
   const selectedLevels = useTournamentLevels();
@@ -150,9 +154,13 @@ const TournamentSelectionScreen: React.FC = () => {
             try {
               if (!draws?.success || !draws.xmlData) throw new Error('Missing VIS draws');
               const byEvent = new Map<string, Classification>();
-              const extra = upcomingDraws(draws.xmlData, localDay(), mapTournamentType, byEvent);
+              const entries = new Map<string, DrawId[]>();
+              const extra = upcomingDraws(draws.xmlData, localDay(), mapTournamentType, byEvent, entries);
               setEventLevels(byEvent);
-              finalTournaments = events.concat(extra);
+              finalTournaments = events.map(event => {
+                const ids = entries.get(event.visNo);
+                return ids ? { ...event, entryDraws: ids } : event;
+              }).concat(extra);
               setDrawsUnavailable(false);
             } catch (error) {
               if (previousCount) throw error;
@@ -852,7 +860,9 @@ const TournamentSelectionScreen: React.FC = () => {
           />
         </View>
         {!item.visNo && (
-          <Text style={styles.drawNote}>Calendar only · VIS event details pending</Text>
+          <Pressable accessibilityRole="button" onPress={() => setEntryCard(item)}>
+            <Text style={styles.drawNote}>Calendar only · View teams</Text>
+          </Pressable>
         )}
       </View>
     );
@@ -1175,6 +1185,15 @@ const TournamentSelectionScreen: React.FC = () => {
         showBackButton={false}
         showStatusBar={false}
       />
+
+      {entryCard && <Modal visible onRequestClose={() => setEntryCard(null)}>
+        <View style={styles.container}>
+          <Pressable accessibilityRole="button" onPress={() => setEntryCard(null)} style={{ padding: 16 }}>
+            <Text style={{ fontWeight: '700' }}>‹ Close · {entryCard.name}</Text>
+          </Pressable>
+          <ScrollView><TeamEntries draws={entryCard.entryDraws ?? []} /></ScrollView>
+        </View>
+      </Modal>}
 
       {/* US5 - Filter Panel: Render filter panel */}
       {renderFilterPanel()}

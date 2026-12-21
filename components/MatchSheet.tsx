@@ -1,3 +1,4 @@
+import { FlagImage } from './FlagImage';
 import { PlayerStatistics } from './PlayerStatistics';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -28,7 +29,39 @@ function officials(game: Game) {
   if (challenge && !list.some(r => r.role === 'Challenge Referee')) {
     list.push({ role: 'Challenge Referee', ...challenge });
   }
-  return [...list, ...getSupportingOfficialsSync(game)];
+  return list;
+}
+
+const supportRoles = {
+  SC: 'Scorer', ASC: 'Assistant scorer', LJ1: 'Line judge 1', LJ2: 'Line judge 2',
+  LJ3: 'Line judge 3', LJ4: 'Line judge 4',
+};
+
+function Official({ role, name, federationCode }: { role: string; name: string; federationCode: string }) {
+  return <View style={s.section}>
+    <Text style={s.note}>{role}</Text>
+    <View style={s.inline}>
+      {!!federationCode && <FlagImage countryCode={federationCode} showPlaceholder={false} />}
+      <Text style={[s.text, s.fill]}>{[name, federationCode].filter(Boolean).join(' · ')}</Text>
+    </View>
+  </View>;
+}
+
+function Officials({ game }: { game: Game }) {
+  const [open, setOpen] = React.useState(false);
+  const refs = officials(game);
+  const support = getSupportingOfficialsSync(game);
+  if (!refs.length && !support.length) return null;
+  return <View style={s.card}>
+    <Text style={s.label}>Match officials</Text>
+    {refs.map(r => <Official key={r.role} {...r} />)}
+    {!!support.length && <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
+      style={[s.section, s.row]} onPress={() => setOpen(!open)}>
+      <Text style={s.label}>Scorers & line judges</Text>
+      <Text style={s.score}>{open ? '−' : '+'}</Text>
+    </Pressable>}
+    {open && support.map(r => <Official key={r.role} {...r} role={supportRoles[r.role]} />)}
+  </View>;
 }
 
 const metrics = [
@@ -109,7 +142,6 @@ export function MatchSheet({ game, live, close }: { game: Game; live: BeachLive 
   const slots = [slotLabel(game.teamAType), slotLabel(game.teamBType)];
   const bye = slots.includes('Bye');
   const { details, cached } = useSetDetails(game, live, bye);
-  const refs = officials(game);
   const result = !bye && (match.status === MatchStatus.FINISHED || match.status === MatchStatus.RUNNING) && match.result;
   const when = [game.localDate, game.localTime?.slice(0, 5)].filter(Boolean).join('  ·  ');
   return <Modal transparent visible onRequestClose={close} animationType="fade">
@@ -132,7 +164,10 @@ export function MatchSheet({ game, live, close }: { game: Game; live: BeachLive 
                 <Text style={s.note}>{i ? 'B' : 'A'}</Text>
                 <View style={s.fill}>
                   <Text style={won ? s.score : s.text}>{name || slots[i] || 'TBD'}</Text>
-                  <Text style={s.note}>{[team.countryCode, name && slots[i]].filter(Boolean).join(' · ')}</Text>
+                  <View style={s.inline}>
+                    {!!team.countryCode && <FlagImage countryCode={team.countryCode} showPlaceholder={false} />}
+                    <Text style={s.note}>{[team.countryCode, name && slots[i]].filter(Boolean).join(' · ')}</Text>
+                  </View>
                 </View>
                 {result && <Text style={won ? s.score : s.text}>{i ? result.team2Sets : result.team1Sets}</Text>}
               </View>;
@@ -143,13 +178,7 @@ export function MatchSheet({ game, live, close }: { game: Game; live: BeachLive 
           {details.isFetching && <Text style={s.note}>Loading set statistics…</Text>}
           {details.isError && <Text style={s.note}>Additional set statistics unavailable</Text>}
           <PlayerStatistics stats={details.data?.stats ?? (live?.match?.no === Number(game.visNo) ? live.playerStats : null)} />
-          {refs.length > 0 && <View style={s.card}>
-            <Text style={s.label}>Match officials</Text>
-            {refs.map(r => <View key={r.role} style={s.section}>
-              <Text style={s.note}>{r.role}</Text>
-              <Text style={s.text}>{[r.name, r.federationCode].filter(Boolean).join(' · ')}</Text>
-            </View>)}
-          </View>}
+          <Officials game={game} />
         </ScrollView>
       </View>
     </View>
@@ -157,6 +186,7 @@ export function MatchSheet({ game, live, close }: { game: Game; live: BeachLive 
 }
 
 const s = StyleSheet.create({
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   overlay: { flex: 1, backgroundColor: '#10192499', justifyContent: 'center', alignItems: 'center', padding: 12 },
   panel: { maxWidth: 520, width: '100%', maxHeight: '92%', backgroundColor: '#f2f5f7', borderRadius: 18, overflow: 'hidden' },
   head: { padding: 16, backgroundColor: '#18181b' },

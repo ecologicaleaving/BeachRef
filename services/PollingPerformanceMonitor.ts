@@ -105,12 +105,13 @@ export class PollingPerformanceMonitor {
   private events: PerformanceEvent[] = [];
   private readonly maxEvents = 10000; // Keep last 10k events
   private readonly defaultPollingInterval = 5000; // Traditional 5s polling
-  private readonly avgFieldSizes: Record<VisApiEndpoint, number> = {
+  private readonly avgFieldSizes: Partial<Record<VisApiEndpoint, number>> = {
     [VisApiEndpoint.GET_EVENT_LIST]: 50, // avg bytes per field
     [VisApiEndpoint.GET_BEACH_TOURNAMENT_LIST]: 45,
     [VisApiEndpoint.GET_BEACH_TOURNAMENT]: 60,
     [VisApiEndpoint.GET_EVENT]: 40,
     [VisApiEndpoint.GET_BEACH_MATCH_LIST]: 55,
+    [VisApiEndpoint.GET_BEACH_TEAM_LIST]: 25,
     [VisApiEndpoint.GET_BEACH_MATCH]: 75, // Individual match has more detailed data
     [VisApiEndpoint.GET_BEACH_ROUND]: 35,
     [VisApiEndpoint.GET_BEACH_ROUND_LIST]: 30,
@@ -360,7 +361,7 @@ export class PollingPerformanceMonitor {
     return requestEvents.reduce((total, event) => {
       if (event.endpoint && event.fieldCount) {
         const avgFieldSize = this.avgFieldSizes[event.endpoint];
-        return total + (event.fieldCount * avgFieldSize);
+        if (avgFieldSize) return total + (event.fieldCount * avgFieldSize);
       }
       return total + 1000; // Default estimate
     }, 0);

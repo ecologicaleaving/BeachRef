@@ -48,6 +48,7 @@ export enum VisApiEndpoint {
    * `TournamentTeamService` called `visApi.getTournamentTeamList()` on a method
    * that did not exist, so `/tournament-teams` threw on every load (issue #73).
    */
+  GET_BEACH_TEAM_LIST = 'GetBeachTeamList',
   GET_TOURNAMENT_TEAM_LIST = 'GetTournamentTeamList'
 }
 
@@ -850,6 +851,11 @@ export const DEFAULT_FIELD_SELECTIONS: Record<VisApiEndpoint, readonly string[]>
   // endpoint must declare a non-empty selection (see the field-selection tests).
   [VisApiEndpoint.GET_IMAGE_LIST]: ['No'],
   [VisApiEndpoint.GET_REFEREE_ID_CARD]: ['Token'],
+  [VisApiEndpoint.GET_BEACH_TEAM_LIST]: [
+    'No', 'NoTournament', 'Name', 'Player1FederationCode', 'Player2FederationCode', 'Status',
+    'IsInMainDraw', 'IsInQualification', 'PositionInEntry', 'PositionInMainDraw', 'PositionInQualification',
+    'EntryPoints1', 'EntryPoints2', 'QualificationPoints1', 'QualificationPoints2'
+  ],
   [VisApiEndpoint.GET_TOURNAMENT_TEAM_LIST]: [
     'No', 'Player1Name', 'Player2Name', 'Player1No', 'Player2No',
     'Seed', 'PhaseCode', 'CountryCode', 'Status', 'IsWildCard', 'IsReserve', 'Gender'
@@ -907,6 +913,7 @@ export const SLIM_FIELD_SELECTIONS: Record<VisApiEndpoint, readonly string[]> = 
   ],
   [VisApiEndpoint.GET_IMAGE_LIST]: ['No'],
   [VisApiEndpoint.GET_REFEREE_ID_CARD]: ['Token'],
+  [VisApiEndpoint.GET_BEACH_TEAM_LIST]: ['No', 'Name', 'NoTournament'],
   [VisApiEndpoint.GET_TOURNAMENT_TEAM_LIST]: [
     'No', 'Player1Name', 'Player2Name', 'Seed', 'PhaseCode', 'CountryCode'
   ]

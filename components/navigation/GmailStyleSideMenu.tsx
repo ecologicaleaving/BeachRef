@@ -12,6 +12,7 @@ import {
   ScrollView,
   Easing,
   PanResponder,
+  Platform,
   } from 'react-native';
 // The swipe-to-close gesture uses React Native's built-in PanResponder instead
 // of `react-native-gesture-handler` (issue #38). This single import used to be
@@ -66,7 +67,7 @@ const SUBMENU_ITEMS: SubMenuItem[] = [
 const MAIN_MENU_ITEMS = [
   { icon: 'tournament', title: 'All Tournaments', route: '/tournament-selection', enabled: true },
   { icon: 'whistle', title: 'All Referees', route: '/all-referees', enabled: false },
-  { icon: 'cog', title: 'Settings', route: '/settings', enabled: false },
+  { icon: 'cog', title: 'Settings', route: '/settings', enabled: Platform.OS === 'web' },
 ];
 
 const TournamentMenuItem: React.FC<TournamentMenuItemProps> = ({

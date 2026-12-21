@@ -63,6 +63,7 @@ const TournamentSelectionScreen: React.FC = () => {
   } = useTournamentLoading();
 
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   // Simplified state - season/month hierarchy
   const [expandedSeasons, setExpandedSeasons] = useState<{ [key: string]: boolean }>({});
   const [expandedMonths, setExpandedMonths] = useState<{ [key: string]: boolean }>({});
@@ -95,7 +96,8 @@ const TournamentSelectionScreen: React.FC = () => {
     return `${year}-${String(month + 1).padStart(2, '0')}`;
   }
 
-  const loadTournaments = useCallback(async (forceRefresh = false, isInitial = false) => {
+  const loadTournaments = useCallback(async (previousCount = 0) => {
+    setRefreshFailed(false);
     try {
       // US1 - Loading States: Set loading state
       setLoading();
@@ -117,16 +119,16 @@ const TournamentSelectionScreen: React.FC = () => {
         const visApi = new VisApiClient(config, DEFAULT_RETRY_CONFIG);
 
         // Match the initial load: published seasons may include future years.
-        const response = await visApi.getEventList({
-          tournamentType: 'BPT',
-          maxResults: 50
-        });
+        const response = await visApi.getEventList({});
 
         if (response.success && response.xmlData) {
           // VIS API success, parsing tournaments
           const visTournaments = parseXMLDirectly(response.xmlData);
           const finalTournaments = visTournaments;
 
+          if (previousCount && !finalTournaments.length) {
+            throw new Error('Empty VIS calendar');
+          }
           // Show tournaments immediately with EventNo fallback
           setTournaments(finalTournaments);
 
@@ -138,7 +140,9 @@ const TournamentSelectionScreen: React.FC = () => {
           }
 
           // Enhance tournaments with real tournament numbers in background
-          enhanceTournamentsInBackground(finalTournaments, visApi);
+          // On web use the same event IDs as the first load. A background
+          // lookup per event can overwrite a later refresh with an older list.
+          if (Platform.OS !== 'web') enhanceTournamentsInBackground(finalTournaments, visApi);
         } else {
           // VIS API returned no data
           throw new Error('VIS API returned no data');
@@ -149,6 +153,11 @@ const TournamentSelectionScreen: React.FC = () => {
       }
 
     } catch (err) {
+      if (previousCount) {
+        setLoaded(previousCount);
+        setRefreshFailed(true);
+        return;
+      }
       // US3 - API Error Handling: Transform error to user-friendly message
       const apiError = errorTransformService.transformError(err);
       setLoadingError(apiError);
@@ -219,6 +228,10 @@ const TournamentSelectionScreen: React.FC = () => {
     // Check tournament name for category indicators if visType is not helpful
     const name = (tournamentName || '').toUpperCase();
     const type = (visType || '').toUpperCase();
+
+    // New VIS names omit the old BPT prefix.
+    if (/^BEACH ELITE\b/.test(name)) return 'BPT ELITE';
+    if (/^BEACH WORLD SERIES\b/.test(name)) return 'BPT';
 
     // Check name first for BPT categories
     if (name.includes('BPT') || name.includes('BEACH PRO TOUR') || name.includes('ELITE16')) {
@@ -363,11 +376,8 @@ const TournamentSelectionScreen: React.FC = () => {
 
         const visApi = new VisApiClient(config, DEFAULT_RETRY_CONFIG);
 
-        // Making API call with tournamentType: BPT
-        const response = await visApi.getEventList({
-          tournamentType: 'BPT',
-          maxResults: 50
-        });
+        // Request all events with beach tournaments, regardless of tour.
+        const response = await visApi.getEventList({});
 
         // API response received
 
@@ -417,11 +427,11 @@ const TournamentSelectionScreen: React.FC = () => {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await loadTournaments(true);
+      await loadTournaments(tournaments.length);
     } finally {
       setRefreshing(false);
     }
-  }, [loadTournaments]);
+  }, [loadTournaments, tournaments.length]);
 
   const handleTournamentPress = (tournament: TournamentCore) => {
     const merged = (tournament as any)._mergedTournaments;
@@ -661,10 +671,6 @@ const TournamentSelectionScreen: React.FC = () => {
     setActiveStatusFilter('All');
     setActiveTypeFilter('ALL');
   }, []);
-
-  const handleRefresh = useCallback(() => {
-    loadTournaments(true);
-  }, [loadTournaments]);
 
   // Format month header for collapsible sections
   const formatMonthHeader = (monthKey: string): string => {
@@ -1141,6 +1147,18 @@ const TournamentSelectionScreen: React.FC = () => {
     );
   };
 
+  const refreshButton = Platform.OS === 'web' && (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel="Refresh tournaments"
+      disabled={refreshing}
+      onPress={onRefresh}
+      style={styles.refreshButton}
+    >
+      <Text style={styles.refreshText}>{refreshing ? 'Refreshing…' : 'Refresh'}</Text>
+    </TouchableOpacity>
+  );
+
   // US1 & US3 + issue #34: Show loading skeleton during initial load AND during
   // static prerender / first client paint. Prerendering a full skeleton makes it
   // the LCP element (instant paint from per-route HTML) instead of waiting for
@@ -1172,7 +1190,7 @@ const TournamentSelectionScreen: React.FC = () => {
         <View style={styles.centerContainer}>
           <Text style={styles.errorText}>{loadingContext.error.message}</Text>
           {loadingContext.error.canRetry && (
-            <TouchableOpacity style={styles.retryButton} onPress={() => loadTournaments(false, true)}>
+            <TouchableOpacity style={styles.retryButton} onPress={() => loadTournaments()}>
               <Text style={styles.retryButtonText}>Try Again</Text>
             </TouchableOpacity>
           )}
@@ -1192,9 +1210,15 @@ const TournamentSelectionScreen: React.FC = () => {
       {/* US5 - Filter Panel: Render filter panel */}
       {renderFilterPanel()}
 
+      {refreshFailed && (
+        <Text accessibilityRole="alert" style={styles.errorText}>
+          Could not refresh tournaments. Showing the previous calendar.
+        </Text>
+      )}
       {/* US1: Show empty state when no tournaments found */}
       {isListEmpty && tournamentSections.length === 0 ? (
         <EmptyTournamentState
+          action={refreshButton}
           message="No tournaments found"
           description="There are no tournaments matching your current filters or date range."
         />
@@ -1220,6 +1244,7 @@ const TournamentSelectionScreen: React.FC = () => {
                 <View style={[styles.sectionHeader, styles.allTournamentsSectionHeaderSticky]}>
                   <Icon name="format-list-bulleted" size={20} color="#1B365D" />
                   <Text style={styles.allTournamentsSectionTitle}>All Tournaments</Text>
+                  {refreshButton}
                 </View>
               );
             }
@@ -1815,6 +1840,8 @@ const styles = StyleSheet.create({
     color: '#DC2626',
     letterSpacing: 0.5,
   },
+  refreshButton: { marginLeft: 'auto', paddingVertical: 8, paddingHorizontal: 6 },
+  refreshText: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   allTournamentsSectionTitle: {
     fontSize: 18,
     fontWeight: '600',

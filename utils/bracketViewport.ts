@@ -11,3 +11,14 @@ export function bracketSize(width: number, height: number, columns: number, rows
 export function knockout(stages: { label: string; rounds: Round[] }[]) {
   return stages.find(s => s.label === 'Draw') ?? stages.find(s => s.label === 'Qualification');
 }
+
+// Choose the grid with the largest readable cards that still fits every match.
+export function roundGrid(width: number, height: number, count: number) {
+  let best = { columns: 1, rows: count, scale: 0 };
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    const scale = Math.min(width / columns / 244, height / rows / 76);
+    if (scale > best.scale) best = { columns, rows, scale };
+  }
+  return best;
+}

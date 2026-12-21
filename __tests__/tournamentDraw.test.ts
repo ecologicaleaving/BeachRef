@@ -40,6 +40,9 @@ it('opens on the live stage and shows future slots, results and byes', async () 
   expect(screen.getByText('1 live')).toBeTruthy();
   expect(screen.getByText('Winner of #2')).toBeTruthy();
   fireEvent.press(screen.getByText('Pools'));
+  expect(screen.getByText('Pool A · Standings')).toBeTruthy();
+  expect(screen.getByText('Pool A · Matches')).toBeTruthy();
+  fireEvent.press(screen.getByText('Match list'));
   expect(screen.getByText('Pool A')).toBeTruthy();
   expect(screen.getByText('2')).toBeTruthy();
   fireEvent.press(screen.getByText('Qualification'));
@@ -60,7 +63,7 @@ it('filters live games and individual rounds, and resets the filter on stage cha
   expect(screen.getByText('LIVE')).toBeTruthy();
   fireEvent.press(screen.getByText('SF'));
   fireEvent.press(screen.getByText('Pools'));
-  expect(screen.getByText('Two')).toBeTruthy();
+  expect(screen.getAllByText('Two')).toHaveLength(2);
 });
 
 it('keeps the origin of a known team collapsed until the game is opened', async () => {

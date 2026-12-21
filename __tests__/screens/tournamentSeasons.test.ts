@@ -4,6 +4,7 @@ import { Platform, RefreshControl } from 'react-native';
 import TournamentSelectionScreen from '../../screens/TournamentSelectionScreen';
 import { VisApiClient } from '../../services/api/VisApiClient';
 
+jest.mock('../../hooks/useEventStatuses', () => ({ useEventStatuses: () => () => 'SCHEDULED' }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('../../components/navigation/NavigationHeader', () => () => null);
 jest.mock('../../components/Icons/MaterialCommunityIcons', () => ({ Icon: () => null }));
@@ -11,10 +12,10 @@ jest.mock('../../components/tournament/TournamentLoadingSkeleton', () => ({
   TournamentLoadingSkeleton: () => null,
 }));
 jest.mock('../../components/entities/Tournament', () => ({
-  TournamentCard: ({ tournament }: { tournament: { name: string } }) => {
+  TournamentCard: ({ tournament }: { tournament: { name: string; tournamentType: string } }) => {
     const React = jest.requireActual('react');
     const { Text } = jest.requireActual('react-native');
-    return React.createElement(Text, null, tournament.name);
+    return React.createElement(Text, { accessibilityLabel: tournament.tournamentType }, tournament.name);
   },
 }));
 jest.mock('../../services/api/VisApiClient', () => ({ VisApiClient: jest.fn() }));
@@ -93,5 +94,25 @@ it('expands the current season and month when the calendar reaches a formerly ex
   jest.setSystemTime(new Date('2027-01-08T12:00:00Z'));
   const screen = render(React.createElement(TournamentSelectionScreen));
   await waitFor(() => expect(screen.getByText('BPT Dubai 2027')).toBeTruthy());
+  screen.unmount();
+});
+
+it('refreshes a web tab with newly published events and keeps them offline', async () => {
+  const screen = render(React.createElement(TournamentSelectionScreen));
+  await waitFor(() => expect(screen.getByText('BPT Current')).toBeTruthy());
+  const refresh = () => fireEvent.press(screen.getByLabelText('Refresh tournaments'));
+  const added = '<Event No="1905" Name="Beach Elite Itapema" StartDate="2026-12-09" EndDate="2026-12-13" />';
+  getEventList.mockResolvedValueOnce({ success: true, xmlData: eventsXml.replace('</Events>', added + '</Events>') });
+  refresh();
+  await waitFor(() => expect(screen.getByText('December')).toBeTruthy());
+  fireEvent.press(screen.getByText('December'));
+  await waitFor(() => expect(screen.getByText('Beach Elite Itapema')).toBeTruthy());
+  expect(screen.getByLabelText('BPT ELITE')).toBeTruthy();
+  expect(getEventList).toHaveBeenLastCalledWith({});
+  getEventList.mockRejectedValueOnce(new Error('Offline'));
+  refresh();
+  await waitFor(() => expect(screen.getByText(/Showing the previous calendar/)).toBeTruthy());
+  expect(screen.getByText('Beach Elite Itapema')).toBeTruthy();
+  expect(getBeachTournament).not.toHaveBeenCalled();
   screen.unmount();
 });

@@ -15,6 +15,8 @@ export const BurgerButton: React.FC<BurgerButtonProps> = ({
 }) => {
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel="Open menu"
       style={styles.button}
       onPress={onPress}
       activeOpacity={0.7}

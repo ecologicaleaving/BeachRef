@@ -98,14 +98,11 @@ export const NavigationHeader: React.FC<NavigationHeaderProps> = ({
 
       <View style={[styles.container, { backgroundColor }]}>
         <View style={styles.leftSection}>
-          {showHomeButton && (
-            <TouchableOpacity
-              style={styles.homeButton}
-              onPress={handleHomePress}
-              activeOpacity={0.7}
-            >
-              <Home size={20} color={titleColor} />
-            </TouchableOpacity>
+          {showBurgerMenu && (
+            <BurgerButton
+              onPress={() => setSideMenuVisible(true)}
+              color={titleColor}
+            />
           )}
           {showLogo && (
             <TouchableOpacity
@@ -151,11 +148,16 @@ export const NavigationHeader: React.FC<NavigationHeaderProps> = ({
             </TouchableOpacity>
           )}
           {rightComponent}
-          {showBurgerMenu && (
-            <BurgerButton
-              onPress={() => setSideMenuVisible(true)}
-              color={titleColor}
-            />
+          {showHomeButton && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Home"
+              style={styles.homeButton}
+              onPress={handleHomePress}
+              activeOpacity={0.7}
+            >
+              <Home size={20} color={titleColor} />
+            </TouchableOpacity>
           )}
         </View>
       </View>
@@ -204,7 +206,7 @@ const styles = StyleSheet.create({
     minWidth: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginLeft: 4,
   },
   homeButtonText: {
     fontSize: 16,

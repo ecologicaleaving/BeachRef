@@ -217,14 +217,16 @@ function PoolView({ stage }: { stage: Stage }) {
   );
 }
 
-function StageView({ stage }: { stage: Stage }) {
-  const [visual, setVisual] = useState(false);
+function StageView({ stage, expand, initial }: { stage: Stage; expand: (() => void) | undefined; initial: boolean }) {
+  const [visual, setVisual] = useState(initial);
   const pools = stage.label === 'Pools';
   return (
     <>
       <View style={s.modes}>
         <Choice kind="mode" label="Match list" selected={!visual} onPress={() => setVisual(false)} />
         <Choice kind="mode" label={pools ? 'Standings' : 'Bracket'} selected={visual} onPress={() => setVisual(true)} />
+        {!pools && expand && <Pressable accessibilityRole="button" accessibilityLabel="Full screen"
+          style={s.choice} onPress={expand}><Text style={{ color: teal, paddingHorizontal: 8, fontSize: 13, fontWeight: '700' }}>Expand</Text></Pressable>}
       </View>
       {!visual ? <RoundList stage={stage} /> : pools
         ? <PoolView stage={stage} /> : <KnockoutBracket rounds={stage.rounds} />}
@@ -232,14 +234,15 @@ function StageView({ stage }: { stage: Stage }) {
   );
 }
 
-export function TournamentDraw({ matches, loading, getLiveScore }: {
+export function TournamentDraw({ matches, loading, getLiveScore, initialEvent = '', initialStage = '', expand }: {
+  initialEvent?: string; initialStage?: string; expand?: (id: string, stage: string) => void;
   matches: BeachMatchCore[]; loading: boolean; getLiveScore?: (no: number) => BeachLive | null;
 }) {
   const events = useMemo(() => tournamentDraw(matches.map(m =>
     getLiveScore && !closed(m) ? withLiveScore(m, getLiveScore(Number(m.visNo))) : m
   )), [matches, getLiveScore]);
-  const [eventId, setEventId] = useState('');
-  const [selection, setSelection] = useState('');
+  const [eventId, setEventId] = useState(initialEvent);
+  const [selection, setSelection] = useState(initialStage);
   const event = events.find(e => e.id === eventId) || events.find(e => e.games.some(running)) || events[0];
   if (!event) return loading ? <ActivityIndicator /> :
     <Text style={s.panel}>No matches available from VIS. Use refresh to try again.</Text>;
@@ -272,7 +275,8 @@ export function TournamentDraw({ matches, loading, getLiveScore }: {
             live={g.games.some(running)} onPress={() => setSelection(g.label)} />)}
         </View>
       </View>
-      <StageView key={event.id + stage.label} stage={stage} />
+      <StageView key={event.id + stage.label} stage={stage} initial={initialStage === stage.label}
+        expand={expand ? () => expand(event.id, stage.label) : undefined} />
     </View>
   );
 }

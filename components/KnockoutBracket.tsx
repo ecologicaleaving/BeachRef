@@ -1,3 +1,4 @@
+import { FlagImage } from './FlagImage';
 import { MatchSelection } from './MatchSelection';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -5,12 +6,12 @@ import { MatchStatus, type BeachMatchCore } from '../types/match-v2';
 import { bracket, gameNo, isBronze, teamName, type Round } from '../utils/drawAnalysis';
 import { shortRound, slotLabel } from '../utils/tournamentDraw';
 
-const width = 222;
-const gap = 40;
+const width = 242;
+const gap = 38;
 const step = width + gap;
 const pitch = 132;
 const top = 38;
-const line = '#7694a7';
+const line = '#378980';
 const bronze = '#ae632f';
 
 function MatchBox({ game }: { game: BeachMatchCore }) {
@@ -42,6 +43,7 @@ function MatchBox({ game }: { game: BeachMatchCore }) {
         const name = teamName(team);
         return (
           <View style={[s.team, won && s.won]} key={i}>
+            {!!team.countryCode && name && !showSources && <FlagImage countryCode={team.countryCode} showPlaceholder={false} />}
             <Text numberOfLines={1} style={[s.name, won && s.bold]}>
               {(showSources && source) || name || source || 'TBD'}
             </Text>
@@ -109,7 +111,7 @@ export function KnockoutBracket({ rounds }: { rounds: Round[] }) {
           ))}
         </View>
       </ScrollView>
-      {layout.links.some(l => l.loser) && <Text style={s.hint}>Blue lines · winners     Brown lines · losers</Text>}
+      {layout.links.some(l => l.loser) && <Text style={s.hint}>Teal lines · winners     Brown lines · losers</Text>}
     </View>
   );
 }
@@ -117,17 +119,17 @@ export function KnockoutBracket({ rounds }: { rounds: Round[] }) {
 const s = StyleSheet.create({
   panel: { gap: 8, paddingBottom: 18 },
   choices: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  choice: { padding: 9, backgroundColor: 'white', borderRadius: 9 },
+  choice: { padding: 9, minWidth: 40, alignItems: 'center', backgroundColor: 'white', borderRadius: 18 },
   selected: { backgroundColor: '#006b63' },
   white: { color: 'white' },
   hint: { fontSize: 12, color: '#475569', lineHeight: 18 },
   wire: { position: 'absolute', height: 2 },
-  heading: { position: 'absolute', width, color: '#23374c', fontWeight: '700', fontSize: 15, top: 6 },
-  box: { width, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1', overflow: 'hidden', backgroundColor: 'white' },
+  heading: { position: 'absolute', width, color: '#23374c', fontWeight: '800', fontSize: 16, top: 6 },
+  box: { width, borderRadius: 13, borderWidth: 1, borderColor: '#cbd5e1', overflow: 'hidden', backgroundColor: 'white' },
   active: { borderColor: '#ce3030' },
-  head: { height: 25, backgroundColor: '#e2e8f0', flexDirection: 'row', paddingHorizontal: 9, alignItems: 'center', justifyContent: 'space-between' },
-  gold: { backgroundColor: '#ffe098' },
-  bronze: { backgroundColor: '#f4d7be' },
+  head: { height: 25, backgroundColor: '#edf2f5', flexDirection: 'row', paddingHorizontal: 9, alignItems: 'center', justifyContent: 'space-between' },
+  gold: { backgroundColor: '#ffedbb' },
+  bronze: { backgroundColor: '#f7e1ce' },
   key: { fontSize: 13, fontWeight: '700', color: '#26354a' },
   tag: { fontSize: 10, fontWeight: '700', color: '#425269' },
   live: { color: '#be2020' },
@@ -135,5 +137,5 @@ const s = StyleSheet.create({
   name: { flex: 1, fontSize: 13, color: '#334155' },
   bold: { color: '#075e52', fontWeight: '700', fontSize: 13 },
   won: { backgroundColor: '#e0f5ee' },
-  detail: { fontSize: 12, color: '#475569', lineHeight: 24, paddingHorizontal: 9, borderTopWidth: 1, borderColor: '#e2e8f0' },
+  detail: { fontSize: 12, color: '#475569', lineHeight: 24, paddingHorizontal: 9, borderTopWidth: 1, borderColor: '#edf2f5' },
 });

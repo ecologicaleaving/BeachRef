@@ -6,6 +6,12 @@ import { TournamentDraw } from '../components/TournamentDraw';
 import { VisResponseParser } from '../services/parsing/VisResponseParser';
 import { slotLabel, tournamentDraw } from '../utils/tournamentDraw';
 
+// Jest does not transform Lucide's web ESM subpaths. Exercise the real controls around each icon.
+jest.mock('lucide-react-native/dist/esm/icons/list', () => () => null);
+jest.mock('lucide-react-native/dist/esm/icons/medal', () => () => null);
+jest.mock('lucide-react-native/dist/esm/icons/table-2', () => () => null);
+jest.mock('lucide-react-native/dist/esm/icons/network', () => () => null);
+
 afterEach(cleanupAsync);
 
 const xml = `<BeachMatches>
@@ -30,10 +36,11 @@ it('separates tournaments and phases, then sorts each round by local match numbe
 it('opens on the live stage and shows future slots, results and byes', async () => {
   const matches = VisResponseParser.parseBeachMatches(xml, '8193');
   await renderAsync(React.createElement(TournamentDraw, { matches, loading: false }));
-  expect(screen.getByText('2/4 VIS matches closed · 1 live')).toBeTruthy();
+  expect(screen.getByText('2/4 played')).toBeTruthy();
+  expect(screen.getByText('1 live')).toBeTruthy();
   expect(screen.getByText('Winner of #2')).toBeTruthy();
   fireEvent.press(screen.getByText('Pools'));
-  expect(screen.getByText('Pool A · 1/1')).toBeTruthy();
+  expect(screen.getByText('Pool A')).toBeTruthy();
   expect(screen.getByText('2')).toBeTruthy();
   fireEvent.press(screen.getByText('Qualification'));
   expect(screen.getByText('Bye')).toBeTruthy();

@@ -7,8 +7,9 @@ export const teamName = (team: MatchTeam) => team.teamName?.trim() === 'TBD' ? '
 
 export function withLiveScore(game: Game, live?: BeachLive | null): Game {
   if (closed(game) || !live || String(live.match?.no) !== game.visNo) return game;
-  const finished = live.match.status === 'Finished';
-  if (!finished && live.match.status !== 'InProgress') return game;
+  const status = Number(live.match.rawStatus ?? live.match.status);
+  const finished = status >= 9 || live.match.status === 'Finished';
+  if (!finished && !(status >= 3 && status <= 8) && live.match.status !== 'InProgress') return game;
   const sets = live.sets.filter(set => set.status !== 'NotStarted');
   const completed = sets.filter(set => set.status === 'Finished');
   const a = completed.filter(set => set.pointsTeamA > set.pointsTeamB).length;

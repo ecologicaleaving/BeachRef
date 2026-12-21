@@ -1,3 +1,4 @@
+import { MatchSelection } from './MatchSelection';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { BeachMatchCore, MatchStatus } from '../types/match-v2';
@@ -23,6 +24,7 @@ function Choice({ label, selected, onPress, compact = false, live = false }: {
 }
 
 function Game({ match }: { match: BeachMatchCore }) {
+  const select = React.useContext(MatchSelection);
   const [open, setOpen] = useState(false);
   const sources = [slotLabel(match.teamAType), slotLabel(match.teamBType)];
   const live = running(match);
@@ -35,8 +37,8 @@ function Game({ match }: { match: BeachMatchCore }) {
     if (scores[i] || scores[i + 1]) sets.push(`${scores[i]}–${scores[i + 1]}`);
   }
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
-      onPress={() => setOpen(!open)} style={[s.game, open && s.open]}>
+    <Pressable accessibilityRole="button" accessibilityState={select ? {} : { expanded: open }}
+      onPress={() => select ? select(match) : setOpen(!open)} style={[s.game, open && s.open]}>
       <View style={s.row}>
         <View style={s.number}>
           <Text style={s.small}>#{number}</Text>
@@ -60,7 +62,7 @@ function Game({ match }: { match: BeachMatchCore }) {
             );
           })}
         </View>
-        <Text style={s.small}>{open ? '−' : '+'}</Text>
+        <Text style={s.small}>{select ? '›' : open ? '−' : '+'}</Text>
       </View>
       {(open || !finished) && (
         <Text style={s.details}>{[match.status.toLowerCase(), match.court.courtNumber && `Court ${match.court.courtNumber}`,

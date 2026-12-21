@@ -1,3 +1,4 @@
+import { MatchSelection } from '../../MatchSelection';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -58,6 +59,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
   highlightedOfficial,
 }) => {
   const [, setTimezonePreference] = useState<'user' | 'local'>('user');
+  const select = React.useContext(MatchSelection);
   const [personnelExpanded, setPersonnelExpanded] = useState(false); // State for expandable personnel panel
 
   // Load timezone preference and subscribe to changes
@@ -489,8 +491,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
           isQualification && styles.qualificationCard,
         ]}
         onPress={() => {
-          // Call the existing onPress if provided (only custom callbacks, no navigation)
-          onPress?.(match);
+          (onPress ?? select)?.(match);
         }}
         activeOpacity={0.7}
       >

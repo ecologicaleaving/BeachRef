@@ -490,13 +490,16 @@ export class LiveScorePollingService {
       const pollDelayMs = pollDelaySeconds ? pollDelaySeconds * 1000 : LiveScorePollingService.DEFAULT_POLL_DELAY_MS;
 
 
-      const matchNoValue = this.extractXmlValue(xmlData, 'MatchNo') || attr('MatchNo');
+      // VIS also uses <Match No="..." Status="..."/> alongside numbered sets and teams.
+      const tag = xmlData.match(/<Match\b[^>]*>/i)?.[0] ?? '';
+      const fields = this.parseTagAttributes(tag);
+      const matchNoValue = this.getAttributeValue(fields, 'No') || this.extractXmlValue(xmlData, 'MatchNo') || attr('MatchNo');
       const matchNo = this.parseOptionalInt(matchNoValue) ?? 0;
       const matchStatusValue = this.extractXmlValue(xmlData, 'MatchStatus') || attr('MatchStatus') || attr('Status');
       const matchStatus = matchStatusValue || 'InProgress';
 
       // Extract numeric status code for accurate status detection (VIS API codes: 1=Scheduled, 3-8=RUNNING, 9+=FINISHED)
-      const rawStatusValue = this.extractXmlValue(xmlData, 'Status') || attr('Status');
+      const rawStatusValue = this.getAttributeValue(fields, 'Status') || this.extractXmlValue(xmlData, 'Status') || attr('Status');
       const rawStatus = this.parseOptionalInt(rawStatusValue);
 
       const matchDateTime = this.extractXmlValue(xmlData, 'DateTime') || attr('DateTime');
@@ -533,7 +536,7 @@ export class LiveScorePollingService {
           ) ?? 0;
           const setStatusValue = this.getAttributeValue(attributeMap, 'Status');
           // If no explicit status, infer from scores (beach volleyball rules)
-          const setStatus = this.normalizeSetStatus(setStatusValue, pointsTeamA, pointsTeamB);
+          const setStatus = this.normalizeSetStatus(setStatusValue, pointsTeamA, pointsTeamB, setNo);
 
           const durationSeconds = this.parseOptionalInt(this.getAttributeValue(attributeMap, 'Duration'));
           const beginTimeOffsetSeconds = this.parseOptionalInt(this.getAttributeValue(attributeMap, 'BeginTimeOffset'));
@@ -602,7 +605,7 @@ export class LiveScorePollingService {
               no: setIndex,
               pointsTeamA: pointsA ?? 0,
               pointsTeamB: pointsB ?? 0,
-              status: this.normalizeSetStatus(attr(statusKey))
+              status: this.normalizeSetStatus(attr(statusKey), pointsA, pointsB, setIndex)
             };
 
             fallbackSets.push(fallbackSet);
@@ -808,7 +811,7 @@ export class LiveScorePollingService {
    * Normalise VIS set status values into BeachSetStatus enum.
    * If status is not provided, infers from scores using beach volleyball rules
    */
-  private normalizeSetStatus(value?: string | null, pointsTeamA?: number, pointsTeamB?: number): BeachSetStatus {
+  private normalizeSetStatus(value?: string | null, pointsTeamA?: number, pointsTeamB?: number, setNumber = 1): BeachSetStatus {
     // First try to parse explicit status value if provided
     if (value && value.trim()) {
       const normalized = value.trim().toLowerCase();
@@ -855,15 +858,7 @@ export class LiveScorePollingService {
       // Beach volleyball set winning conditions:
       // - First to 21 points with at least 2-point lead (sets 1-2)
       // - First to 15 points with at least 2-point lead (set 3/deciding set)
-      // For simplicity, check 21-point rule first since we don't know set number here
-
-      // Set is finished if someone reached 21+ with 2+ point lead
-      if (maxScore >= 21 && (maxScore - minScore) >= 2) {
-        return BeachSetStatus.FINISHED;
-      }
-
-      // Set is finished if score is very high (e.g., 30-28 in deuce situation)
-      if (maxScore >= 25) {
+      if (maxScore >= (setNumber === 3 ? 15 : 21) && maxScore - minScore >= 2) {
         return BeachSetStatus.FINISHED;
       }
 

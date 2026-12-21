@@ -1,3 +1,5 @@
+import { TeamEntries } from '../components/TeamEntries';
+import type { DrawId, EntryTournament } from '../utils/upcomingDraws';
 import { useEventStatuses } from '../hooks/useEventStatuses';
 import { MatchSelection } from '../components/MatchSelection';
 import { MatchSheet } from '../components/MatchSheet';
@@ -1804,6 +1806,16 @@ const TournamentDetailScreenContent: React.FC = () => {
     );
   }
 
+  const entryDraws = new Map<string, DrawId>();
+  if (activeTab === 'teams') {
+    const source = tournament as EntryTournament & { beachTournaments?: DrawId[] };
+    for (const d of [...(source.entryDraws ?? []), ...(source.beachTournaments ?? [])]) entryDraws.set(d.no, d);
+    for (const m of matches ?? []) {
+      if (m.tournamentId !== tournament.visNo && !entryDraws.has(m.tournamentId)) {
+        entryDraws.set(m.tournamentId, { no: m.tournamentId, gender: m.tournamentGender ?? '' });
+      }
+    }
+  }
   const current = selected && (matches?.find(m => m.visNo === selected.visNo) ?? selected);
   return (
     <MatchSelection.Provider value={setSelected}>
@@ -1812,7 +1824,7 @@ const TournamentDetailScreenContent: React.FC = () => {
         live={getLiveScore(Number(current.visNo))} close={() => setSelected(null)} />}
       <NavigationHeader
         title={tournament?.name}
-        subtitle={activeTab === 'schedule' ? 'Schedule & Results' : activeTab === 'draw' ? 'Pools & Draw' : 'Officials'}
+        subtitle={activeTab === 'schedule' ? 'Schedule & Results' : activeTab === 'draw' ? 'Pools & Draw' : activeTab === 'teams' ? 'Teams' : 'Officials'}
         showRefreshButton={activeTab === 'draw'}
         onRefreshPress={() => loadMatches(true)}
         showBackButton={true}
@@ -1845,7 +1857,7 @@ const TournamentDetailScreenContent: React.FC = () => {
             <ActivityIndicator size="large" color="#FF6B35" />
             <Text style={styles.loadingText}>Loading tournament details...</Text>
           </View>
-        ) : activeTab !== 'draw' && (
+        ) : activeTab !== 'draw' && activeTab !== 'teams' && (
           <View>
             {/* Use unified TournamentCard component without extra wrappers */}
             <TournamentCard
@@ -2162,6 +2174,9 @@ const TournamentDetailScreenContent: React.FC = () => {
               <TournamentDraw getLiveScore={getLiveScore} matches={matches ?? []} loading={matchesLoading || matches === null} />
             )}
 
+            {activeTab === 'teams' && (
+              <TeamEntries draws={Array.from(entryDraws.values())} loading={matchesLoading || matches === null} />
+            )}
             {/* Officials Tab Content */}
             {activeTab === 'officials' && (
               <View style={[styles.tabContent, styles.tabContentSpacing]}>

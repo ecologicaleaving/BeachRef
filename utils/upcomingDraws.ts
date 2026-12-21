@@ -2,6 +2,9 @@ import { GenderType, TournamentStatus, type TournamentCore, type TournamentType 
 import { classifyDraw, type Classification } from './tournamentGeography';
 import { decodeXmlEntities } from './visEmbeddedXml';
 
+export type DrawId = { no: string; gender: string };
+export type EntryTournament = TournamentCore & { entryDraws?: DrawId[] };
+
 export const drawFields = [
   'No', 'NoEvent', 'Code', 'Name', 'Gender', 'CountryCode', 'StartDate', 'EndDateMainDraw', 'Type', 'OrganizerCode'
 ];
@@ -19,10 +22,11 @@ function validDay(date: string) {
 // number to an event endpoint. Linked events always take precedence.
 export function upcomingDraws(
   xml: string, today: string, classify: (type: string, name: string) => string,
-  levels: Map<string, Classification>
+  levels: Map<string, Classification>,
+  entries?: Map<string, DrawId[]>
 ): TournamentCore[] {
   if (!/<BeachTournaments\b/.test(xml)) throw new Error('Invalid VIS draw list');
-  const cards: TournamentCore[] = [];
+  const cards: EntryTournament[] = [];
   const byCode = new Map<string, number>();
   const byName = new Map<string, number>();
   const linked = new Set<string>();
@@ -31,6 +35,11 @@ export function upcomingDraws(
   // Date filters are ignored by VIS. Skip historical rows before decoding.
   for (const [row] of xml.matchAll(/<BeachTournament\b[^>]*>/g)) {
     const event = /\bNoEvent="([1-9]\d*)"/.exec(row)?.[1];
+    if (event && entries) {
+      const no = /\bNo="([1-9]\d*)"/.exec(row)?.[1];
+      const gender = /\bGender="([^"]+)"/.exec(row)?.[1] ?? '';
+      if (no) entries.set(event, [...(entries.get(event) ?? []), { no, gender }]);
+    }
     if (event && !levels.has(event)) {
       const field = (key: string) => new RegExp('\\b' + key + '="([^"]*)"').exec(row)?.[1] ?? '';
       levels.set(event, classifyDraw(field('Name'), field('Type'), field('OrganizerCode'), field('CountryCode')));
@@ -58,7 +67,7 @@ export function upcomingDraws(
     const other = index === undefined ? undefined : cards[index];
     if (index !== undefined && other && other.gender !== gender && other.gender !== GenderType.MIXED && gender !== GenderType.MIXED) {
       const name = sharedName(other.name);
-      cards[index] = { ...other, name, title: name, gender: GenderType.MIXED,
+      cards[index] = { ...other, entryDraws: [...(other.entryDraws ?? []), { no: No, gender: Gender ?? '' }], name, title: name, gender: GenderType.MIXED,
         dates: { startDate, endDate: other.dates.endDate > endDate ? other.dates.endDate : endDate } };
       continue;
     }
@@ -66,7 +75,7 @@ export function upcomingDraws(
     byName.set(nameKey, cards.length);
     levels.set('draw-' + No, classifyDraw(Name, attrs.Type, attrs.OrganizerCode, CountryCode));
     cards.push({
-      id: 'draw-' + No, visNo: '', version: 1, lastUpdated: updated,
+      entryDraws: [{ no: No, gender: Gender ?? '' }], id: 'draw-' + No, visNo: '', version: 1, lastUpdated: updated,
       name: Name, title: Name, code: Code || No, countryCode: CountryCode, gender,
       tournamentType: classify('', Name) as TournamentType,
       dates: { startDate, endDate }, status: startDate > today ? TournamentStatus.UPCOMING : TournamentStatus.ACTIVE

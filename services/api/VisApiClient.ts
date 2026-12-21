@@ -143,6 +143,7 @@ export class VisApiClient implements IVisApiClient {
       failedRequests: 0,
       avgResponseTimeMs: 0,
       requestsByEndpoint: {
+        [VisApiEndpoint.GET_BEACH_TEAM_LIST]: 0,
         [VisApiEndpoint.GET_TOURNAMENT_TEAM_LIST]: 0,
         [VisApiEndpoint.GET_EVENT_LIST]: 0,
         [VisApiEndpoint.GET_BEACH_TOURNAMENT_LIST]: 0,
@@ -388,6 +389,14 @@ export class VisApiClient implements IVisApiClient {
       this.updateMonitor(VisApiEndpoint.GET_TOURNAMENT_TEAM_LIST, false, Date.now() - startTime);
       return this.createErrorResponse(error, Date.now() - startTime);
     }
+  }
+
+  async getBeachTeamList(no: string): Promise<VisApiResponse> {
+    if (!/^[1-9]\d*$/.test(no)) throw new Error('Invalid beach tournament number');
+    const endpoint = VisApiEndpoint.GET_BEACH_TEAM_LIST;
+    const fields = DEFAULT_FIELD_SELECTIONS[endpoint].join(' ');
+    return this.executeRequest(endpoint,
+      `<Request Type="GetBeachTeamList" Fields="${fields}"><Filter NoTournament="${no}" Status="0"/></Request>`);
   }
 
   /**

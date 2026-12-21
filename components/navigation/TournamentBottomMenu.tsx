@@ -1,3 +1,4 @@
+import ListOrdered from 'lucide-react-native/dist/esm/icons/list-ordered';
 import { usePathname, useRouter } from 'expo-router';
 // Deep subpath imports avoid pulling in the full lucide-react-native icon
 // barrel (~3200 named exports) into the web bundle — see issue #32.
@@ -9,7 +10,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { shadowPresets } from '../../theme/shadows';
 import { colors } from '../../theme/tokens';
 
-export type TournamentTab = 'schedule' | 'draw' | 'officials';
+export type TournamentTab = 'schedule' | 'draw' | 'teams' | 'officials';
 
 interface TournamentBottomMenuProps {
   activeTab?: TournamentTab;
@@ -42,6 +43,7 @@ export const TournamentBottomMenu: React.FC<TournamentBottomMenuProps> = ({
       label: 'Pools & Draw',
       IconComponent: Network,
     },
+    { key: 'teams', label: 'Teams', IconComponent: ListOrdered },
     {
       key: 'officials',
       label: 'Officials',
@@ -113,7 +115,7 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255, 255, 255, 0.1)',
     paddingBottom: 12,
     paddingTop: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 6,
     ...shadowPresets.large,
     elevation: 8,
   },

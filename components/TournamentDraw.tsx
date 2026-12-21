@@ -1,3 +1,4 @@
+import { FlagImage } from './FlagImage';
 import { MatchSelection } from './MatchSelection';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -160,7 +161,10 @@ function PoolView({ stage }: { stage: Stage }) {
             <Text style={s.place}>{row.won + row.lost ? row.place : '–'}</Text>
             <View style={s.fill}>
               <Text style={s.team}>{row.name}</Text>
-              {!!row.country && <Text style={s.small}>{row.country}</Text>}
+              {!!row.country && <View style={s.row}>
+                <FlagImage countryCode={row.country} showPlaceholder={false} />
+                <Text style={s.small}>{row.country}</Text>
+              </View>}
             </View>
             <Text style={s.record}>{row.won}–{row.lost}</Text>
             <Text style={s.record}>{row.setsFor}–{row.setsAgainst}</Text>

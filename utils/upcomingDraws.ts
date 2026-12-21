@@ -1,5 +1,5 @@
 import { GenderType, TournamentStatus, type TournamentCore, type TournamentType } from '../types/tournament-v2';
-import { tournamentLevel, type Level } from './tournamentLevels';
+import { classifyDraw, type Classification } from './tournamentGeography';
 import { decodeXmlEntities } from './visEmbeddedXml';
 
 export const drawFields = [
@@ -19,7 +19,7 @@ function validDay(date: string) {
 // number to an event endpoint. Linked events always take precedence.
 export function upcomingDraws(
   xml: string, today: string, classify: (type: string, name: string) => string,
-  levels: Map<string, Level>
+  levels: Map<string, Classification>
 ): TournamentCore[] {
   if (!/<BeachTournaments\b/.test(xml)) throw new Error('Invalid VIS draw list');
   const cards: TournamentCore[] = [];
@@ -33,7 +33,7 @@ export function upcomingDraws(
     const event = /\bNoEvent="([1-9]\d*)"/.exec(row)?.[1];
     if (event && !levels.has(event)) {
       const field = (key: string) => new RegExp('\\b' + key + '="([^"]*)"').exec(row)?.[1] ?? '';
-      levels.set(event, tournamentLevel(field('Name'), field('Type'), field('OrganizerCode')));
+      levels.set(event, classifyDraw(field('Name'), field('Type'), field('OrganizerCode'), field('CountryCode')));
     }
     const startDate = /\bStartDate="([^"]+)"/.exec(row)?.[1] ?? '';
     const endDate = /\bEndDateMainDraw="([^"]+)"/.exec(row)?.[1] || startDate;
@@ -64,7 +64,7 @@ export function upcomingDraws(
     }
     if (codeKey) byCode.set(codeKey, cards.length);
     byName.set(nameKey, cards.length);
-    levels.set('draw-' + No, tournamentLevel(Name, attrs.Type, attrs.OrganizerCode));
+    levels.set('draw-' + No, classifyDraw(Name, attrs.Type, attrs.OrganizerCode, CountryCode));
     cards.push({
       id: 'draw-' + No, visNo: '', version: 1, lastUpdated: updated,
       name: Name, title: Name, code: Code || No, countryCode: CountryCode, gender,

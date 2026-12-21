@@ -1,3 +1,5 @@
+import { drawFields, upcomingDraws } from '../utils/upcomingDraws';
+import { localDay } from '../utils/eventStatus';
 import { useEventStatuses } from '../hooks/useEventStatuses';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -63,6 +65,7 @@ const TournamentSelectionScreen: React.FC = () => {
   } = useTournamentLoading();
 
   const [refreshing, setRefreshing] = useState(false);
+  const [drawsUnavailable, setDrawsUnavailable] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   // Simplified state - season/month hierarchy
   const [expandedSeasons, setExpandedSeasons] = useState<{ [key: string]: boolean }>({});
@@ -96,7 +99,7 @@ const TournamentSelectionScreen: React.FC = () => {
     return `${year}-${String(month + 1).padStart(2, '0')}`;
   }
 
-  const loadTournaments = useCallback(async (previousCount = 0) => {
+  const loadTournaments = useCallback(async (previousCount = 0, initial = false) => {
     setRefreshFailed(false);
     try {
       // US1 - Loading States: Set loading state
@@ -118,16 +121,27 @@ const TournamentSelectionScreen: React.FC = () => {
 
         const visApi = new VisApiClient(config, DEFAULT_RETRY_CONFIG);
 
-        // Match the initial load: published seasons may include future years.
-        const response = await visApi.getEventList({});
+        const [response, draws] = await Promise.all([
+          visApi.getEventList({}),
+          Platform.OS === 'web'
+            ? visApi.getBeachTournamentList({ fields: drawFields }).catch(() => null)
+            : undefined,
+        ]);
 
         if (response.success && response.xmlData) {
-          // VIS API success, parsing tournaments
-          const visTournaments = parseXMLDirectly(response.xmlData);
-          const finalTournaments = visTournaments;
-
-          if (previousCount && !finalTournaments.length) {
-            throw new Error('Empty VIS calendar');
+          const events = parseXMLDirectly(response.xmlData);
+          if (previousCount && !events.length) throw new Error('Empty VIS calendar');
+          let finalTournaments = events;
+          if (Platform.OS === 'web') {
+            try {
+              if (!draws?.success || !draws.xmlData) throw new Error('Missing VIS draws');
+              const extra = upcomingDraws(draws.xmlData, localDay(), mapTournamentType);
+              finalTournaments = events.concat(extra);
+              setDrawsUnavailable(false);
+            } catch (error) {
+              if (previousCount) throw error;
+              setDrawsUnavailable(true);
+            }
           }
           // Show tournaments immediately with EventNo fallback
           setTournaments(finalTournaments);
@@ -142,7 +156,7 @@ const TournamentSelectionScreen: React.FC = () => {
           // Enhance tournaments with real tournament numbers in background
           // On web use the same event IDs as the first load. A background
           // lookup per event can overwrite a later refresh with an older list.
-          if (Platform.OS !== 'web') enhanceTournamentsInBackground(finalTournaments, visApi);
+          if (!initial && Platform.OS !== 'web') enhanceTournamentsInBackground(finalTournaments, visApi);
         } else {
           // VIS API returned no data
           throw new Error('VIS API returned no data');
@@ -354,75 +368,8 @@ const TournamentSelectionScreen: React.FC = () => {
 
 
   useEffect(() => {
-    // Load tournaments directly from API - inline to avoid dependency issues
-    const runDirectApiCall = async () => {
-      try {
-        // Starting tournament load - using unified loading state
-        setLoading();
-
-        // DIRECT API CALL - Bypass broken cache system
-
-        const { VisApiClient } = await import('../services/api/VisApiClient');
-        const { DEFAULT_RETRY_CONFIG } = await import('../types/api-v2');
-
-        const config = {
-          baseUrl: getVisApiBaseUrl(), // Platform-aware: proxy for web, direct for native
-          timeoutMs: 10000,
-          maxRetries: 1,
-          retryDelayMs: 1000,
-          exponentialBackoff: false,
-          enableLogging: true
-        };
-
-        const visApi = new VisApiClient(config, DEFAULT_RETRY_CONFIG);
-
-        // Request all events with beach tournaments, regardless of tour.
-        const response = await visApi.getEventList({});
-
-        // API response received
-
-        if (response.success && response.xmlData) {
-          try {
-            // Parse manually
-            const visTournaments = parseXMLDirectly(response.xmlData);
-
-            // Use VIS tournaments
-            const finalTournaments = visTournaments;
-
-            setTournaments(finalTournaments);
-
-            // US1 - Loading States: Mark as loaded or empty
-            if (finalTournaments.length === 0) {
-              setEmpty();
-            } else {
-              setLoaded(finalTournaments.length);
-            }
-          } catch (parseError) {
-            // US3 & US4: Let error propagate to show proper error message
-            throw parseError;
-          }
-        } else {
-          // US3 & US4: API returned no data - throw error to show proper message
-          throw new Error('VIS API returned no data');
-        }
-
-      } catch (error) {
-        // US3 & US4: Transform error to user-friendly message
-        const apiError = errorTransformService.transformError(error);
-        setLoadingError(apiError);
-      }
-    };
-
-    runDirectApiCall();
-  }, []); // Empty dependency array - run once on mount
-
-  // Handle currentYear changes with tournament loading (not full page reload)
-  // DISABLED: This was interfering with tournament loading
-  // useEffect(() => {
-  //   if (initialLoading) return; // Skip during initial load
-  //   loadTournaments(false, false); // Reload tournaments for new year, but don't show full page loading
-  // }, [currentYear]);
-
+    void loadTournaments(0, true);
+  }, [loadTournaments]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -434,6 +381,7 @@ const TournamentSelectionScreen: React.FC = () => {
   }, [loadTournaments, tournaments.length]);
 
   const handleTournamentPress = (tournament: TournamentCore) => {
+    if (!tournament.visNo) return;
     const merged = (tournament as any)._mergedTournaments;
 
     // Ensure _mergedTournaments and tournamentNo are preserved in JSON serialization
@@ -570,7 +518,7 @@ const TournamentSelectionScreen: React.FC = () => {
 
   // Get LIVE tournaments (currently active)
   const liveTournaments = tournaments.filter(tournament => {
-    return getTournamentStatus(tournament) === 'LIVE NOW';
+    return !!tournament.visNo && getTournamentStatus(tournament) === 'LIVE NOW';
   });
 
   // Extract tournament categories from tournament data
@@ -690,7 +638,7 @@ const TournamentSelectionScreen: React.FC = () => {
       }
 
       const startDate = new Date(tournament.dates.startDate);
-      const year = startDate.getFullYear();
+      const year = startDate.getUTCFullYear();
 
       // Keep the historical lower bound without hiding newly published seasons.
       if (!Number.isFinite(year) || year < 2001) {
@@ -721,8 +669,8 @@ const TournamentSelectionScreen: React.FC = () => {
     baseFilteredTournaments.forEach(tournament => {
       if (tournament.dates?.startDate) {
         const tournamentDate = new Date(tournament.dates.startDate);
-        const year = tournamentDate.getFullYear();
-        const month = tournamentDate.getMonth();
+        const year = tournamentDate.getUTCFullYear();
+        const month = tournamentDate.getUTCMonth();
         const seasonKey = getSeasonKey(year);
         const monthKey = getMonthKey(year, month);
 
@@ -877,14 +825,19 @@ const TournamentSelectionScreen: React.FC = () => {
   const renderTournament = ({ item }: { item: TournamentCore }) => {
     return (
       <View style={styles.tournamentCardWrapper}>
-        <TournamentCard
-          tournament={item}
-          status={getTournamentStatus(item)}
-          onPress={() => handleTournamentPress(item)}
-          showDefaultToggle={false}
-          showStatusBadge={true}
-          compact={false}
-        />
+        <View pointerEvents={item.visNo ? 'auto' : 'none'}>
+          <TournamentCard
+            tournament={item}
+            status={getTournamentStatus(item)}
+            onPress={() => handleTournamentPress(item)}
+            showDefaultToggle={false}
+            showStatusBadge={true}
+            compact={false}
+          />
+        </View>
+        {!item.visNo && (
+          <Text style={styles.drawNote}>Calendar only · VIS event details pending</Text>
+        )}
       </View>
     );
   };
@@ -1210,6 +1163,11 @@ const TournamentSelectionScreen: React.FC = () => {
       {/* US5 - Filter Panel: Render filter panel */}
       {renderFilterPanel()}
 
+      {drawsUnavailable && !refreshFailed && (
+        <Text accessibilityRole="alert" style={styles.errorText}>
+          Some upcoming tournaments could not be loaded. Try Refresh.
+        </Text>
+      )}
       {refreshFailed && (
         <Text accessibilityRole="alert" style={styles.errorText}>
           Could not refresh tournaments. Showing the previous calendar.
@@ -1840,6 +1798,7 @@ const styles = StyleSheet.create({
     color: '#DC2626',
     letterSpacing: 0.5,
   },
+  drawNote: { fontSize: 13, color: '#475569', textAlign: 'center', marginBottom: 8 },
   refreshButton: { marginLeft: 'auto', paddingVertical: 8, paddingHorizontal: 6 },
   refreshText: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   allTournamentsSectionTitle: {

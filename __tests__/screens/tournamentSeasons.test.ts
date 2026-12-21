@@ -22,6 +22,7 @@ jest.mock('../../services/api/VisApiClient', () => ({ VisApiClient: jest.fn() })
 
 const originalPlatform = Platform.OS;
 const getEventList = jest.fn();
+const getBeachTournamentList = jest.fn();
 const getBeachTournament = jest.fn();
 const eventsXml = `<Events>
   <Event No="1" Name="BPT Current" StartDate="2026-11-01" EndDate="2026-11-03" />
@@ -37,8 +38,9 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-11-08T12:00:00Z'));
   getEventList.mockReset().mockResolvedValue({ success: true, xmlData: eventsXml });
+  getBeachTournamentList.mockReset().mockResolvedValue({ success: true, xmlData: '<BeachTournaments />' });
   getBeachTournament.mockReset().mockResolvedValue({ success: false });
-  (VisApiClient as jest.Mock).mockImplementation(() => ({ getEventList, getBeachTournament }));
+  (VisApiClient as jest.Mock).mockImplementation(() => ({ getEventList, getBeachTournamentList, getBeachTournament }));
 });
 
 afterEach(() => {
@@ -114,5 +116,38 @@ it('refreshes a web tab with newly published events and keeps them offline', asy
   await waitFor(() => expect(screen.getByText(/Showing the previous calendar/)).toBeTruthy());
   expect(screen.getByText('Beach Elite Itapema')).toBeTruthy();
   expect(getBeachTournament).not.toHaveBeenCalled();
+  screen.unmount();
+});
+
+const drawsXml = `<BeachTournaments>
+  <BeachTournament No="9584" NoEvent="2" Name="BPT Dubai 2027" StartDate="2027-01-10" Gender="0" />
+  <BeachTournament No="9647" NoEvent="" Code="MBEHAM27" Gender="0" Name="Beach Elite - Hamburg" StartDate="2027-08-04" EndDateMainDraw="2027-08-08" CountryCode="DE" />
+  <BeachTournament No="9648" NoEvent="" Code="WBEHAM27" Gender="1" Name="Beach Elite - Hamburg" StartDate="2027-08-04" EndDateMainDraw="2027-08-08" CountryCode="DE" />
+</BeachTournaments>`;
+
+it('shows unlinked draws once and keeps them when the draw feed is offline', async () => {
+  getBeachTournamentList.mockResolvedValueOnce({ success: true, xmlData: drawsXml });
+  const screen = render(React.createElement(TournamentSelectionScreen));
+  fireEvent.press(await screen.findByText('Season 2027'));
+  fireEvent.press(screen.getByText('August'));
+  expect(screen.getAllByText('Beach Elite - Hamburg')).toHaveLength(1);
+  expect(screen.getByText('2 tournaments')).toBeTruthy();
+  expect(screen.getByText(/Calendar only/)).toBeTruthy();
+  getBeachTournamentList.mockRejectedValueOnce(new Error('Offline'));
+  fireEvent.press(screen.getByLabelText('Refresh tournaments'));
+  await screen.findByText(/Showing the previous calendar/);
+  expect(screen.getByText('Beach Elite - Hamburg')).toBeTruthy();
+  screen.unmount();
+});
+
+it('loads events even if the draw service fails and retries on refresh', async () => {
+  getBeachTournamentList.mockResolvedValueOnce({ success: false });
+  const screen = render(React.createElement(TournamentSelectionScreen));
+  await screen.findByText(/Some upcoming tournaments/);
+  expect(screen.getByText('BPT Current')).toBeTruthy();
+  getBeachTournamentList.mockResolvedValueOnce({ success: true, xmlData: drawsXml });
+  fireEvent.press(screen.getByLabelText('Refresh tournaments'));
+  await screen.findByText('2 tournaments');
+  expect(screen.queryByText(/Some upcoming tournaments/)).toBeNull();
   screen.unmount();
 });

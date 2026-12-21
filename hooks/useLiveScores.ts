@@ -37,6 +37,7 @@ interface LiveScoreState {
  * Hook configuration options
  */
 interface UseLiveScoresOptions {
+  detailMatchNo?: number;
   /** Match numbers to poll for live scores */
   matchNumbers: number[];
   /** Whether to start polling immediately (default: true) */
@@ -218,6 +219,13 @@ export function useLiveScores(options: UseLiveScoresOptions): UseLiveScoresRetur
       }
     }
   }, [customPollingService]);
+
+  useEffect(() => {
+    const service = pollingServiceRef.current;
+    if (!service || !options.detailMatchNo) return;
+    service.setDetailMatch(options.detailMatchNo);
+    return () => service.setDetailMatch(undefined);
+  }, [options.detailMatchNo, customPollingService]);
 
   // Create live score callback for a specific match
   const createLiveScoreCallback = useCallback((matchNo: number): LiveScoreCallback => {

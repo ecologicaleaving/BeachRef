@@ -1,3 +1,4 @@
+import { playerOptions, parseSetDetails } from '../matchSetDetails';
 /**
  * @fileoverview LiveScorePollingService for version-based live score polling
  * Implements AC2: Version-Based Polling Service from Story 1.1
@@ -77,6 +78,7 @@ export type LiveScoreCallback = (data: BeachLive, error?: Error) => void;
  * Polling configuration for a match
  */
 interface PollingConfig {
+  hasDetails?: boolean;
   /** Match number being polled */
   matchNo: number;
   /** Current version number for bandwidth optimization */
@@ -104,6 +106,12 @@ interface PollingConfig {
 export class LiveScorePollingService {
   private readonly visApiClient: IVisApiClient;
   private readonly circuitBreaker: ConnectionCircuitBreaker;
+  private detailMatch: number | undefined;
+
+  setDetailMatch(no: number | undefined) {
+    this.detailMatch = no;
+  }
+
   private readonly pollingConfigs: Map<number, PollingConfig> = new Map();
   private readonly statusPollingManager: MatchStatusPollingManager;
   
@@ -338,10 +346,11 @@ export class LiveScorePollingService {
       }
       
       // Build request with version for bandwidth optimization
+      const detailed = this.detailMatch === config.matchNo;
       const request: GetBeachLiveRequest = {
         matchNo: config.matchNo,
-        version: config.version,
-        options: config.options
+        version: detailed && !config.hasDetails ? undefined : config.version,
+        options: detailed ? playerOptions : config.options
       };
       
       // Record request for performance monitoring
@@ -425,10 +434,14 @@ export class LiveScorePollingService {
           }
           
           // Cache the live score data with shorter TTL
-          CacheService.setLiveScore(config.matchNo, liveData);
+          config.hasDetails = detailed;
+          const score = detailed
+            ? { ...liveData, playerStats: parseSetDetails(response.xmlData, config.matchNo).stats }
+            : liveData;
+          CacheService.setLiveScore(config.matchNo, score);
           
           // Call callback with new data
-          config.callback(liveData);
+          config.callback(score);
           
         } else {
           throw new Error('Invalid BeachLive response format');

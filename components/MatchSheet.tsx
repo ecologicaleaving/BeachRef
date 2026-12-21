@@ -1,3 +1,4 @@
+import { PlayerStatistics } from './PlayerStatistics';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -94,9 +95,9 @@ function useSetDetails(game: Game, live: BeachLive | null, bye: boolean) {
   const cached = live?.match?.no === no && (live.match.status === 'Finished' || Number(live.match.rawStatus) >= 9 || game.status !== MatchStatus.FINISHED) ? live.sets.flatMap(set =>
     set.rawAttributes ? [{ ...set.rawAttributes, No: String(set.no) }] : []) : [];
   const details = useQuery({
-    queryKey: ['vis-set-details', no],
+    queryKey: ['vis-set-details-v2', no],
     queryFn: () => loadSetDetails(no),
-    enabled: game.status === MatchStatus.FINISHED && no > 0 && !bye && !cached.length && !!game.result?.winner,
+    enabled: game.status === MatchStatus.FINISHED && no > 0 && !bye && live?.playerStats == null && !!game.result?.winner,
     staleTime: 3600000, gcTime: 3600000, retry: false,
     refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
@@ -141,6 +142,7 @@ export function MatchSheet({ game, live, close }: { game: Game; live: BeachLive 
           {!!details.data?.elapsed && <Text style={s.label}>Match duration · {duration(details.data.elapsed)}</Text>}
           {details.isFetching && <Text style={s.note}>Loading set statistics…</Text>}
           {details.isError && <Text style={s.note}>Additional set statistics unavailable</Text>}
+          <PlayerStatistics stats={details.data?.stats ?? (live?.match?.no === Number(game.visNo) ? live.playerStats : null)} />
           {refs.length > 0 && <View style={s.card}>
             <Text style={s.label}>Match officials</Text>
             {refs.map(r => <View key={r.role} style={s.section}>

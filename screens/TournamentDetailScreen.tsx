@@ -710,6 +710,7 @@ const TournamentDetailScreenContent: React.FC = () => {
     refreshLiveScores,
     statistics: liveScoreStats
   } = useLiveScores({
+    detailMatchNo: Number(selected?.visNo),
     matchNumbers,
     autoStart: true, // Auto-start polling when screen is focused
     useAdaptivePolling: true, // Enable adaptive polling for different match statuses

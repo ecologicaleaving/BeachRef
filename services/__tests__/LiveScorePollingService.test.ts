@@ -296,6 +296,21 @@ describe('LiveScorePollingService', () => {
   });
 
   describe('Configuration', () => {
+    test('adds player statistics only to the selected match on its existing poll', async () => {
+      const xmlData = '<BeachLive Version="5"><Match No="123" Status="4" NoTeamA="11"/>' +
+        '<Team No="11" NoPlayer1="45" Name="Ann/Amy"/><Set No="1" PointsTeamA="3" PointsTeamB="1">' +
+        '<PlayerStatistics NoPlayer="45" ServePoint="2"/></Set></BeachLive>';
+      (mockVisApiClient.getBeachLive as jest.Mock).mockResolvedValue({ success: true, xmlData });
+      service.setDetailMatch(123);
+      service.startPolling(123, mockCallback);
+      service.startPolling(456, jest.fn(), []);
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(mockVisApiClient.getBeachLive).toHaveBeenCalledTimes(2);
+      expect(mockVisApiClient.getBeachLive).toHaveBeenCalledWith(expect.objectContaining({ matchNo: 123, options: ['40'] }));
+      expect(mockVisApiClient.getBeachLive).toHaveBeenCalledWith(expect.objectContaining({ matchNo: 456, options: [] }));
+      expect(mockCallback.mock.calls[0][0].playerStats.players[0].scores[0][4]).toBe(2);
+    });
+
     test('should accept custom options for data filtering', () => {
       const customOptions = ['scores', 'statistics'];
       

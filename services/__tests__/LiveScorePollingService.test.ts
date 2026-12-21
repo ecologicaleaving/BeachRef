@@ -347,6 +347,16 @@ describe('LiveScorePollingService', () => {
   });
 
   describe('BeachLive XML parsing', () => {
+    test('reads the match identity separately from set numbers and respects deciding sets and deuce', () => {
+      const xml = '<BeachLive><Tournament No="9582"/><Match No="559667" Status="8"/>' +
+        '<Set No="1" PointsTeamA="25" PointsTeamB="24"/>' +
+        '<Set No="3" PointsTeamA="15" PointsTeamB="13" NbTimeoutTeamB="1"/></BeachLive>';
+      const result = (service as any).parseBeachLiveResponse(xml) as BeachLive;
+      expect(result.match).toMatchObject({ no: 559667, rawStatus: 8 });
+      expect(result.sets[0]?.status).toBe(BeachSetStatus.IN_PROGRESS);
+      expect(result.sets[1]).toMatchObject({ status: BeachSetStatus.FINISHED, nbTimeoutTeamB: 1 });
+    });
+
     test('parses self-closing set tags with metadata', () => {
       const xml = `
         <BeachLive>

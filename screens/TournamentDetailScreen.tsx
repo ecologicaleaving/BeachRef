@@ -1,4 +1,6 @@
 import { useEventStatuses } from '../hooks/useEventStatuses';
+import { MatchSelection } from '../components/MatchSelection';
+import { MatchSheet } from '../components/MatchSheet';
 import CoachPanel from '../components/CoachPanel';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
@@ -281,6 +283,7 @@ const ExpandedFiltersView: React.FC<{
 const TournamentDetailScreenContent: React.FC = () => {
   const [detailedTournament, setDetailedTournament] = useState<TournamentCore | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [selected, setSelected] = useState<BeachMatchCore | null>(null);
   const [matches, setMatches] = useState<BeachMatchCore[] | null>(null);
   const [matchesLoading, setMatchesLoading] = useState(false);
   // Removed tab system - showing ranking by default (hasRankingData removed - TS6133)
@@ -1800,8 +1803,12 @@ const TournamentDetailScreenContent: React.FC = () => {
     );
   }
 
+  const current = selected && (matches?.find(m => m.visNo === selected.visNo) ?? selected);
   return (
+    <MatchSelection.Provider value={setSelected}>
     <View style={styles.container}>
+      {current && <MatchSheet key={current.visNo} game={current}
+        live={getLiveScore(Number(current.visNo))} close={() => setSelected(null)} />}
       <NavigationHeader
         title={tournament?.name}
         subtitle={activeTab === 'schedule' ? 'Schedule & Results' : activeTab === 'draw' ? 'Pools & Draw' : 'Officials'}
@@ -2026,16 +2033,17 @@ const TournamentDetailScreenContent: React.FC = () => {
                         const liveScoreState = matchNumber ? liveScores[matchNumber] : null;
 
                         return (
-                          <LiveScoreCard
-                            key={match.id}
-                            matchNo={matchNumber || 0}
-                            beachLive={liveScore || undefined}
-                            loading={liveScoreState?.isLoading || false}
-                            error={liveScoreState?.error || undefined}
-                            fallbackMatch={match as any}
-                            onRefresh={refreshLiveScores}
-                            style={styles.liveScoreCard}
-                          />
+                          <Pressable key={match.id} accessibilityRole="button" onPress={() => setSelected(match)}>
+                            <LiveScoreCard
+                              matchNo={matchNumber || 0}
+                              {...(liveScore ? { beachLive: liveScore } : {})}
+                              loading={liveScoreState?.isLoading || false}
+                              {...(liveScoreState?.error ? { error: liveScoreState.error } : {})}
+                              fallbackMatch={match as any}
+                              onRefresh={refreshLiveScores}
+                              style={styles.liveScoreCard}
+                            />
+                          </Pressable>
                         );
                       })}
                   </View>
@@ -2193,6 +2201,7 @@ const TournamentDetailScreenContent: React.FC = () => {
         }}
       />
     </View>
+    </MatchSelection.Provider>
   );
 };
 

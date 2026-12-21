@@ -1,3 +1,4 @@
+import { MatchSelection } from './MatchSelection';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MatchStatus, type BeachMatchCore } from '../types/match-v2';
@@ -13,6 +14,7 @@ const line = '#7694a7';
 const bronze = '#ae632f';
 
 function MatchBox({ game }: { game: BeachMatchCore }) {
+  const select = React.useContext(MatchSelection);
   const [showSources, setShowSources] = useState(false);
   const live = game.status === MatchStatus.RUNNING;
   const finished = game.status === MatchStatus.FINISHED;
@@ -28,7 +30,7 @@ function MatchBox({ game }: { game: BeachMatchCore }) {
   const canToggle = slots.some((slot, i) => slot && teamName(i ? game.team2 : game.team1));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={'Match ' + gameNo(game)}
-      disabled={!canToggle} onPress={() => setShowSources(!showSources)}
+      disabled={!select && !canToggle} onPress={() => select ? select(game) : setShowSources(!showSources)}
       style={[s.box, live && s.active]}>
       <View style={[s.head, medal && (isBronze(game) ? s.bronze : s.gold)]}>
         <Text style={s.key}>#{gameNo(game)}{medal ? '  ·  ' + round : ''}</Text>
@@ -77,7 +79,7 @@ export function KnockoutBracket({ rounds }: { rounds: Round[] }) {
           })}
         </View>
       )}
-      <Text style={s.hint}>Scroll across the draw. Tap a match to see its sources.</Text>
+      <Text style={s.hint}>Scroll across the draw. Tap a match for details.</Text>
       <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator nestedScrollEnabled>
         <View style={{ width: step * layout.columns.length - gap, height: top + pitch * layout.height }}>
           {layout.columns.map((column, i) => (

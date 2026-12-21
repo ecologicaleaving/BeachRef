@@ -1,6 +1,6 @@
 import React from 'react';
 import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import NavigationHeader from '../components/navigation/NavigationHeader';
 import { useTournamentLevels, saveLevels } from '../hooks/useTournamentLevels';
 import { defaults, levels, type Level } from '../utils/tournamentLevels';
@@ -22,24 +22,25 @@ export default function Settings() {
       <NavigationHeader title="Settings" showStatusBar={false} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.heading}>Tournament levels</Text>
-        <Text style={styles.body}>Choose at least one level for the calendar and live list. Changes are saved in this browser.</Text>
+        <Text style={styles.body}>Choose one or more levels. Changes save automatically.</Text>
         <View style={styles.panel}>
-          {levels.map((level, i) => {
+          {levels.map((level) => {
             const checked = selected.includes(level);
             const [title, description] = labels[level];
             return (
-              <View key={level} style={[styles.row, i > 0 && styles.divider]}>
-                <View style={styles.copy}>
-                  <Text style={styles.title}>{title}</Text>
-                  <Text style={styles.detail}>{description}</Text>
-                </View>
-                <Switch accessibilityLabel={title} value={checked}
-                  disabled={checked && selected.length === 1}
-                  trackColor={{ false: '#94a3b8', true: colors.primary }}
-                  thumbColor="#ffffff"
-                  onValueChange={on => saveLevels(on ? [...selected, level] : selected.filter(v => v !== level))}
-                />
-              </View>
+              <Pressable
+                key={level}
+                accessibilityRole="checkbox"
+                accessibilityLabel={title}
+                accessibilityHint={description}
+                aria-checked={checked}
+                disabled={checked && selected.length === 1}
+                onPress={() => saveLevels(checked ? selected.filter(v => v !== level) : [...selected, level])}
+                style={({ pressed }) => [styles.chip, checked && styles.selected, pressed && styles.pressed]}
+              >
+                <Text style={[styles.mark, checked && styles.on]}>{checked ? '✓' : '+'}</Text>
+                <Text style={[styles.label, checked && styles.on]}>{title}</Text>
+              </Pressable>
             );
           })}
         </View>
@@ -65,12 +66,17 @@ const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: 600, alignSelf: 'center', padding: 20, paddingBottom: 48 },
   heading: { fontSize: 24, fontWeight: '700', color: colors.primary, marginBottom: 6 },
   body: { fontSize: 15, lineHeight: 22, color: '#475569', marginBottom: 20 },
-  panel: { borderRadius: 14, backgroundColor: '#fff', borderColor: '#dbe3ec', borderWidth: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
-  divider: { borderTopWidth: 1, borderColor: '#e2e8f0' },
-  copy: { flex: 1 },
-  title: { color: colors.primary, fontSize: 16, fontWeight: '600' },
-  detail: { color: '#475569', fontSize: 14, lineHeight: 19, marginTop: 3 },
+  panel: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    minHeight: 44, paddingHorizontal: 13, borderRadius: 24, borderWidth: 1,
+    borderColor: '#bac8d5', backgroundColor: '#fff',
+  },
+  selected: { backgroundColor: '#006b63', borderColor: '#006b63' },
+  pressed: { opacity: 0.8 },
+  mark: { width: 16, textAlign: 'center', fontSize: 18, color: '#526579' },
+  label: { fontSize: 15, fontWeight: '600', color: '#334155' },
+  on: { color: '#fff' },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
   link: { paddingVertical: 15, color: colors.primary, fontSize: 15, fontWeight: '600' },
   button: { backgroundColor: colors.primary, alignItems: 'center', borderRadius: 10, padding: 15 },

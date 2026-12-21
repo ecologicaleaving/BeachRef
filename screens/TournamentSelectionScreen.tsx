@@ -1,5 +1,6 @@
-import { useTournamentLevels } from '../hooks/useTournamentLevels';
-import { tournamentLevel, levels, type Level } from '../utils/tournamentLevels';
+import { useTournamentLevels, useGeography } from '../hooks/useTournamentLevels';
+import { levels } from '../utils/tournamentLevels';
+import { classifyDraw, matchesGeography, type Classification } from '../utils/tournamentGeography';
 import { drawFields, upcomingDraws } from '../utils/upcomingDraws';
 import { localDay } from '../utils/eventStatus';
 import { useEventStatuses } from '../hooks/useEventStatuses';
@@ -46,14 +47,17 @@ interface TournamentSection {
 
 const TournamentSelectionScreen: React.FC = () => {
   const [calendar, setTournaments] = useState<TournamentCore[]>([]);
-  const [eventLevels, setEventLevels] = useState<Map<string, Level>>(new Map());
+  const [eventLevels, setEventLevels] = useState<Map<string, Classification>>(new Map());
   const selectedLevels = useTournamentLevels();
+  const { zonal, national } = useGeography();
   const tournaments = React.useMemo(() => {
-    if (Platform.OS !== 'web' || selectedLevels.length === levels.length) return calendar;
-    return calendar.filter(t => selectedLevels.includes(
-      eventLevels.get(t.visNo || t.id) ?? tournamentLevel(t.name)
-    ));
-  }, [calendar, eventLevels, selectedLevels]);
+    if (Platform.OS !== 'web') return calendar;
+    return calendar.filter(t => {
+      const info = eventLevels.get(t.visNo || t.id) ?? classifyDraw(t.name);
+      return selectedLevels.includes(info.level) &&
+        matchesGeography(info, t.countryCode || '', zonal, national);
+    });
+  }, [calendar, eventLevels, selectedLevels, zonal, national]);
   // issue #34 (SSG): `hydrated` is false during static prerendering and on the
   // first client render, then true after mount. Used to prerender a full
   // skeleton as the LCP element (painted instantly from the per-route HTML)
@@ -145,7 +149,7 @@ const TournamentSelectionScreen: React.FC = () => {
           if (Platform.OS === 'web') {
             try {
               if (!draws?.success || !draws.xmlData) throw new Error('Missing VIS draws');
-              const byEvent = new Map<string, Level>();
+              const byEvent = new Map<string, Classification>();
               const extra = upcomingDraws(draws.xmlData, localDay(), mapTournamentType, byEvent);
               setEventLevels(byEvent);
               finalTournaments = events.concat(extra);
@@ -1189,7 +1193,7 @@ const TournamentSelectionScreen: React.FC = () => {
       {calendar.length > 0 && !tournaments.length ? (
         <EmptyTournamentState
           message="No tournaments at these levels"
-          description="Choose another tournament level in Settings."
+          description="Change the level, confederation or nation in Settings."
           action={<TouchableOpacity onPress={() => router.push('/settings')}>
             <Text style={styles.refreshText}>Open Settings</Text>
           </TouchableOpacity>}
@@ -1222,7 +1226,7 @@ const TournamentSelectionScreen: React.FC = () => {
                 <View style={[styles.sectionHeader, styles.allTournamentsSectionHeaderSticky]}>
                   <Icon name="format-list-bulleted" size={20} color="#1B365D" />
                   <Text style={styles.allTournamentsSectionTitle}>
-                    {Platform.OS === 'web' && selectedLevels.length < levels.length ? 'Tournaments' : 'All Tournaments'}
+                    {Platform.OS === 'web' && (selectedLevels.length < levels.length || zonal.length || national.length) ? 'Tournaments' : 'All Tournaments'}
                   </Text>
                   {refreshButton}
                 </View>

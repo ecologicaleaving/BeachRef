@@ -37,6 +37,18 @@ export function parseEntries(xml: string, no: string) {
     .map(entry).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.name.localeCompare(b.name));
 }
 
+// Sort filtered copies so a qualifier can have two different seeds.
+export function entryGroups(entries: Entry[]) {
+  const seeded = (phase: 'main' | 'qualification', field: 'mainSeed' | 'qualificationSeed') =>
+    entries.filter(team => team[phase]).sort((a, b) =>
+      (a[field] ?? Number.MAX_SAFE_INTEGER) - (b[field] ?? Number.MAX_SAFE_INTEGER));
+  return [
+    seeded('main', 'mainSeed'),
+    seeded('qualification', 'qualificationSeed'),
+    entries.filter(t => !t.main && !t.qualification),
+  ];
+}
+
 export async function loadEntries(no: string) {
   const { VisApiClient } = await import('./api/VisApiClient');
   const client = new VisApiClient({

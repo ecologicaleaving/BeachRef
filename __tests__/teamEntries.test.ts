@@ -1,4 +1,4 @@
-import { parseEntries } from '../services/teamEntries';
+import { entryGroups, parseEntries } from '../services/teamEntries';
 
 const xml = '<BeachTeams>' +
   '<BeachTeam No="1" NoTournament="9582" Name="Henning/Wüst" Player1FederationCode="GER" Player2FederationCode="GER" Status="0" IsInMainDraw="1" IsInQualification="1" PositionInEntry="42" PositionInMainDraw="32" PositionInQualification="16" EntryPoints1="1020" EntryPoints2="420" QualificationPoints1="810" QualificationPoints2="420"/>' +
@@ -21,4 +21,14 @@ it('separates entry ranking, points and positions for a team playing both draws'
 it('distinguishes an empty list from a VIS error', () => {
   expect(parseEntries('<BeachTeams NbItems="0"/>', '9582')).toEqual([]);
   expect(() => parseEntries('<BadParameter/>', '9582')).toThrow();
+});
+
+it('sorts each draw by its own numeric seed, keeping unseeded teams last and the cached order intact', () => {
+  const rows = parseEntries(xml, '9582');
+  const both = rows[1]!;
+  const entries = [...rows, { ...both, id: '7', mainSeed: 2, qualificationSeed: 20 }];
+  const [main, qualification] = entryGroups(entries);
+  expect(main?.map(t => t.id)).toEqual(['7', '1', '4']);
+  expect(qualification?.map(t => t.id)).toEqual(['2', '1', '7']);
+  expect(entries.map(t => t.id)).toEqual(['4', '1', '2', '7']);
 });

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { loadEntries, type Entry } from '../services/teamEntries';
+import { entryGroups, loadEntries, type Entry } from '../services/teamEntries';
 import { FlagImage } from './FlagImage';
 
 import type { DrawId } from '../utils/upcomingDraws';
@@ -14,9 +14,9 @@ function Choice({ label, selected, choose }: { label: string; selected: boolean;
 }
 
 function Team({ team, phase }: { team: Entry; phase: number }) {
-  const seed = phase === 0 ? team.mainSeed : team.qualificationSeed;
+  const position = phase === 2 ? team.rank : phase === 0 ? team.mainSeed : team.qualificationSeed;
   return <View style={[s.row, s.team]}>
-    <Text style={[s.num, s.rank]}>{team.rank ?? '—'}</Text>
+    <Text style={[s.num, s.rank]}>{position ?? '—'}</Text>
     <View style={s.fill}>
       <Text style={s.bold}>{team.name}</Text>
       <View style={s.row}>
@@ -27,14 +27,13 @@ function Team({ team, phase }: { team: Entry; phase: number }) {
       </View>
     </View>
     <Text style={s.num}>{team.points ?? '—'}</Text>
-    {phase < 2 && <Text style={s.num}>{seed ?? '—'}</Text>}
+    {phase < 2 && <Text style={s.num}>{team.rank ?? '—'}</Text>}
     {phase === 1 && <Text style={s.num}>{team.qualificationPoints ?? '—'}</Text>}
   </View>;
 }
 
 function List({ entries }: { entries: Entry[] }) {
-  const groups = [entries.filter(t => t.main), entries.filter(t => t.qualification),
-    entries.filter(t => !t.main && !t.qualification)];
+  const groups = React.useMemo(() => entryGroups(entries), [entries]);
   const [selected, select] = useState<number | null>(null);
   const phase = selected ?? Math.max(0, groups.findIndex(g => g.length));
   const group = groups[phase]!;
@@ -49,10 +48,10 @@ function List({ entries }: { entries: Entry[] }) {
     {phase === 2 && <Text style={s.small}>Registered teams without a confirmed place in either draw.</Text>}
     <View style={s.card}>
       <View style={[s.row, s.head]}>
-        <Text style={[s.num, s.small]}>Entry</Text>
+        <Text style={[s.num, s.small]}>{phase === 2 ? 'Entry' : phase ? 'Q seed' : 'Seed'}</Text>
         <Text style={[s.fill, s.small]}>Team</Text>
         <Text style={[s.num, s.small]}>Pts</Text>
-        {phase < 2 && <Text style={[s.num, s.small]}>{phase ? 'Q seed' : 'Seed'}</Text>}
+        {phase < 2 && <Text style={[s.num, s.small]}>Entry</Text>}
         {phase === 1 && <Text style={[s.num, s.small]}>Q pts</Text>}
       </View>
       {group.map(team => <Team key={team.id} team={team} phase={phase} />)}

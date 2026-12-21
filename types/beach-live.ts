@@ -9,6 +9,7 @@
  * Contains live match state and scoring information
  */
 export interface BeachLive {
+  readonly playerStats?: import('../utils/playerStatistics').PlayerStats | null;
   /** Version number for bandwidth optimization */
   readonly version: number;
   

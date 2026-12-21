@@ -1,8 +1,9 @@
 import { GenderType, TournamentStatus, type TournamentCore, type TournamentType } from '../types/tournament-v2';
+import { tournamentLevel, type Level } from './tournamentLevels';
 import { decodeXmlEntities } from './visEmbeddedXml';
 
 export const drawFields = [
-  'No', 'NoEvent', 'Code', 'Name', 'Gender', 'CountryCode', 'StartDate', 'EndDateMainDraw'
+  'No', 'NoEvent', 'Code', 'Name', 'Gender', 'CountryCode', 'StartDate', 'EndDateMainDraw', 'Type', 'OrganizerCode'
 ];
 
 function sharedName(name: string) {
@@ -17,7 +18,8 @@ function validDay(date: string) {
 // VIS often publishes draws before the corresponding Event. Never send a draw
 // number to an event endpoint. Linked events always take precedence.
 export function upcomingDraws(
-  xml: string, today: string, classify: (type: string, name: string) => string
+  xml: string, today: string, classify: (type: string, name: string) => string,
+  levels: Map<string, Level>
 ): TournamentCore[] {
   if (!/<BeachTournaments\b/.test(xml)) throw new Error('Invalid VIS draw list');
   const cards: TournamentCore[] = [];
@@ -28,6 +30,11 @@ export function upcomingDraws(
   const updated = new Date().toISOString();
   // Date filters are ignored by VIS. Skip historical rows before decoding.
   for (const [row] of xml.matchAll(/<BeachTournament\b[^>]*>/g)) {
+    const event = /\bNoEvent="([1-9]\d*)"/.exec(row)?.[1];
+    if (event && !levels.has(event)) {
+      const field = (key: string) => new RegExp('\\b' + key + '="([^"]*)"').exec(row)?.[1] ?? '';
+      levels.set(event, tournamentLevel(field('Name'), field('Type'), field('OrganizerCode')));
+    }
     const startDate = /\bStartDate="([^"]+)"/.exec(row)?.[1] ?? '';
     const endDate = /\bEndDateMainDraw="([^"]+)"/.exec(row)?.[1] || startDate;
     if (endDate < today || endDate < startDate || !validDay(startDate) || !validDay(endDate)) continue;
@@ -57,6 +64,7 @@ export function upcomingDraws(
     }
     if (codeKey) byCode.set(codeKey, cards.length);
     byName.set(nameKey, cards.length);
+    levels.set('draw-' + No, tournamentLevel(Name, attrs.Type, attrs.OrganizerCode));
     cards.push({
       id: 'draw-' + No, visNo: '', version: 1, lastUpdated: updated,
       name: Name, title: Name, code: Code || No, countryCode: CountryCode, gender,

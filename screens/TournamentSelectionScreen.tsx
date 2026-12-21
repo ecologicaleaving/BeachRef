@@ -1,3 +1,5 @@
+import { useTournamentLevels } from '../hooks/useTournamentLevels';
+import { tournamentLevel, levels, type Level } from '../utils/tournamentLevels';
 import { drawFields, upcomingDraws } from '../utils/upcomingDraws';
 import { localDay } from '../utils/eventStatus';
 import { useEventStatuses } from '../hooks/useEventStatuses';
@@ -43,7 +45,15 @@ interface TournamentSection {
 }
 
 const TournamentSelectionScreen: React.FC = () => {
-  const [tournaments, setTournaments] = useState<TournamentCore[]>([]);
+  const [calendar, setTournaments] = useState<TournamentCore[]>([]);
+  const [eventLevels, setEventLevels] = useState<Map<string, Level>>(new Map());
+  const selectedLevels = useTournamentLevels();
+  const tournaments = React.useMemo(() => {
+    if (Platform.OS !== 'web' || selectedLevels.length === levels.length) return calendar;
+    return calendar.filter(t => selectedLevels.includes(
+      eventLevels.get(t.visNo || t.id) ?? tournamentLevel(t.name)
+    ));
+  }, [calendar, eventLevels, selectedLevels]);
   // issue #34 (SSG): `hydrated` is false during static prerendering and on the
   // first client render, then true after mount. Used to prerender a full
   // skeleton as the LCP element (painted instantly from the per-route HTML)
@@ -135,7 +145,9 @@ const TournamentSelectionScreen: React.FC = () => {
           if (Platform.OS === 'web') {
             try {
               if (!draws?.success || !draws.xmlData) throw new Error('Missing VIS draws');
-              const extra = upcomingDraws(draws.xmlData, localDay(), mapTournamentType);
+              const byEvent = new Map<string, Level>();
+              const extra = upcomingDraws(draws.xmlData, localDay(), mapTournamentType, byEvent);
+              setEventLevels(byEvent);
               finalTournaments = events.concat(extra);
               setDrawsUnavailable(false);
             } catch (error) {
@@ -374,11 +386,11 @@ const TournamentSelectionScreen: React.FC = () => {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await loadTournaments(tournaments.length);
+      await loadTournaments(calendar.length);
     } finally {
       setRefreshing(false);
     }
-  }, [loadTournaments, tournaments.length]);
+  }, [loadTournaments, calendar.length]);
 
   const handleTournamentPress = (tournament: TournamentCore) => {
     if (!tournament.visNo) return;
@@ -1118,7 +1130,7 @@ const TournamentSelectionScreen: React.FC = () => {
   // the JS boot + data fetch. `!hydrated` covers the SSR/first-render case with
   // identical server/client markup; post-hydration the `isLoading` gate behaves
   // exactly as before, so confirmed-empty still shows the empty state.
-  if ((isLoading || !hydrated) && tournaments.length === 0) {
+  if ((isLoading || !hydrated) && calendar.length === 0) {
     return (
       <View style={styles.container}>
         <NavigationHeader
@@ -1174,7 +1186,15 @@ const TournamentSelectionScreen: React.FC = () => {
         </Text>
       )}
       {/* US1: Show empty state when no tournaments found */}
-      {isListEmpty && tournamentSections.length === 0 ? (
+      {calendar.length > 0 && !tournaments.length ? (
+        <EmptyTournamentState
+          message="No tournaments at these levels"
+          description="Choose another tournament level in Settings."
+          action={<TouchableOpacity onPress={() => router.push('/settings')}>
+            <Text style={styles.refreshText}>Open Settings</Text>
+          </TouchableOpacity>}
+        />
+      ) : isListEmpty && tournamentSections.length === 0 ? (
         <EmptyTournamentState
           action={refreshButton}
           message="No tournaments found"
@@ -1201,7 +1221,9 @@ const TournamentSelectionScreen: React.FC = () => {
               return (
                 <View style={[styles.sectionHeader, styles.allTournamentsSectionHeaderSticky]}>
                   <Icon name="format-list-bulleted" size={20} color="#1B365D" />
-                  <Text style={styles.allTournamentsSectionTitle}>All Tournaments</Text>
+                  <Text style={styles.allTournamentsSectionTitle}>
+                    {Platform.OS === 'web' && selectedLevels.length < levels.length ? 'Tournaments' : 'All Tournaments'}
+                  </Text>
                   {refreshButton}
                 </View>
               );

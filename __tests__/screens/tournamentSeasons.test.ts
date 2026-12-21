@@ -151,3 +151,27 @@ it('loads events even if the draw service fails and retries on refresh', async (
   expect(screen.queryByText(/Some upcoming tournaments/)).toBeNull();
   screen.unmount();
 });
+
+it('applies level settings to events and unlinked draws without reloading VIS', async () => {
+  const { saveLevels } = require('../../hooks/useTournamentLevels');
+  const { defaults, levels } = require('../../utils/tournamentLevels');
+  getBeachTournamentList.mockResolvedValueOnce({ success: true, xmlData: `<BeachTournaments>
+    <BeachTournament No="10" NoEvent="1" Type="15" OrganizerCode="AVC" Name="Domestic" StartDate="2026-11-01" />
+    <BeachTournament No="11" NoEvent="" Type="12" Name="CSVP Open" Gender="0" StartDate="2026-11-12" />
+    <BeachTournament No="12" NoEvent="" Type="34" Name="Zone finals" Gender="0" StartDate="2026-11-13" />
+  </BeachTournaments>` });
+  const screen = render(React.createElement(TournamentSelectionScreen));
+  await screen.findByText('CSVP Open');
+  expect(screen.queryByText('BPT Current')).toBeNull();
+  expect(screen.queryByText('Zone finals')).toBeNull();
+  act(() => saveLevels(levels));
+  expect(screen.getAllByText('3 tournaments').length).toBeGreaterThan(0);
+  expect(screen.getByText('Zone finals')).toBeTruthy();
+  act(() => saveLevels(['national']));
+  expect(screen.getByText('BPT Current')).toBeTruthy();
+  expect(screen.queryByText('Season 2027')).toBeNull();
+  expect(screen.queryByText('CSVP Open')).toBeNull();
+  expect(getEventList).toHaveBeenCalledTimes(1);
+  act(() => saveLevels(defaults));
+  screen.unmount();
+});

@@ -41,10 +41,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from '../../components/Typography/Text';
 import { colors, spacing, brandBlue, neutrals } from '../../theme/tokens';
 import { categoryLabel, phaseLabel } from '../../utils/englishLabels';
-import { statoAccesso, tokenCorrente, type StatoAccesso } from '../../services/auth/AccessService';
+import { statoAccesso, type StatoAccesso } from '../../services/auth/AccessService';
 
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+import { readStats as leggi } from '../../services/refereeStatsPages';
+
 
 type Carriera = {
   vis_referee_no: string;
@@ -108,29 +108,6 @@ const ORDINE_FASI = [
 /** Le fasi che raccontano qualcosa di una carriera. */
 const FASI_DI_VERTICE = ['Finale', 'Finale 3o posto', 'Semifinale', 'Quarti'];
 
-/**
- * L'anno da cui il VIS pubblica gli identificativi degli arbitri.
- *
- * Prima di questo confine le partite portano un nome abbreviato
- * ("Oliveira, E.") e nessun numero: verificato sul VIS con tre richieste
- * diverse, incluso il roster dell'evento, che per il 2013 torna vuoto e per il
- * 2026 torna popolato. Non e' un buco nel backfill, ed e' scritto in pagina
- * perche' una carriera che sembra iniziare nel 2014 non venga letta come tale.
- */
-const PRIMO_ANNO_CON_IDENTIFICATIVI = 2014;
-
-async function leggi<T>(tabella: string, query: string): Promise<T[]> {
-  const token = await tokenCorrente();
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/${tabella}?${query}`, {
-    headers: {
-      apikey: SUPABASE_ANON_KEY!,
-      Authorization: `Bearer ${token ?? SUPABASE_ANON_KEY}`,
-    },
-  });
-  if (!r.ok) throw new Error(`HTTP ${r.status} from ${tabella}: ${(await r.text()).slice(0, 160)}`);
-  return await r.json();
-}
-
 export default function SchedaArbitro() {
   const { vis } = useLocalSearchParams<{ vis: string }>();
   const { width } = useWindowDimensions();
@@ -151,12 +128,12 @@ export default function SchedaArbitro() {
     try {
       const [c, s, k, p] = await Promise.all([
         leggi<Carriera>('referee_career_stats', `select=*&${f}`),
-        leggi<PerStagione>('referee_season_stats', `select=*&${f}&order=season.asc`),
-        leggi<PerCategoria>('referee_category_stats', `select=*&${f}&order=rank.asc`),
-        leggi<Partita>('referee_match_log', `select=*&${f}&order=local_date.desc&limit=10000`),
+        leggi<PerStagione>('referee_season_stats', `select=*&${f}`),
+        leggi<PerCategoria>('referee_category_stats', `select=*&${f}`),
+        leggi<Partita>('referee_match_log', `select=*&${f}`),
       ]);
       setCarriera(c[0] ?? null);
-      setStagioni(s);
+      setStagioni(s.reverse());
       setCategorie(k);
       setPartite(p);
     } catch (e) {
@@ -266,8 +243,6 @@ export default function SchedaArbitro() {
   const nSecondo = sel ? sel.as_second : carriera.as_second;
   const nTornei = sel ? sel.tournaments : carriera.tournaments;
   const quotaPrimo = nPartite > 0 ? Math.round((100 * nPrimo) / nPartite) : 0;
-  const iniziato = Number((carriera.first_match ?? '').slice(0, 4));
-  const troncato = iniziato > 0 && iniziato <= PRIMO_ANNO_CON_IDENTIFICATIVI;
 
   return (
     <ScrollView style={st.pagina} contentContainerStyle={st.contenuto}>
@@ -293,6 +268,10 @@ export default function SchedaArbitro() {
             </View>
           </View>
         </View>
+
+        <Text style={st.avviso}>
+          Includes VIS assignments with a referee ID, even without a reported score. A dash indicates an unknown role or score. Coverage is partial, especially in 2014 and earlier.
+        </Text>
 
         {/* ---- Selettore stagione ----------------------------------------- */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={st.selettore}>
@@ -342,21 +321,17 @@ export default function SchedaArbitro() {
                 </Pressable>
               ))}
             </View>
-            {troncato && (
-              <Text style={st.avviso}>
-                VIS has published referee IDs only since {PRIMO_ANNO_CON_IDENTIFICATIVI}. Earlier matches have an abbreviated name and no ID, so any earlier part of this career cannot be reconstructed.
-              </Text>
-            )}
+
           </Sezione>
         )}
 
         {/* ---- I numeri --------------------------------------------------- */}
         <Sezione titolo={stagione === 'carriera' ? 'Career totals' : `Season ${stagione}`}>
           <View style={st.numeri}>
-            <Numero n={nPartite} etichetta="matches" grande />
+            <Numero n={nPartite} etichetta="assignments" grande />
             <Numero n={nTornei} etichetta="tournaments" />
             <Numero n={nPrimo} etichetta="as 1st referee" sotto={`${quotaPrimo}%`} />
-            <Numero n={nSecondo} etichetta="as 2nd referee" sotto={`${100 - quotaPrimo}%`} />
+            <Numero n={nSecondo} etichetta="as 2nd referee" sotto={`${nPartite ? Math.round(100 * nSecondo / nPartite) : 0}%`} />
           </View>
         </Sezione>
 
@@ -419,12 +394,12 @@ export default function SchedaArbitro() {
               >
                 {phaseLabel(p.phase)}
               </Text>
-              <Text style={st.rRuolo}>{p.role === 'FIRST' ? 'R1' : 'R2'}</Text>
+              <Text style={st.rRuolo}>{p.role === 'FIRST' ? 'R1' : p.role === 'SECOND' ? 'R2' : '—'}</Text>
               <Text style={st.rSquadre} numberOfLines={1}>
                 {p.team_a_name ?? '—'} vs {p.team_b_name ?? '—'}
               </Text>
               <Text style={st.rPunti}>
-                {p.match_points_a != null && p.match_points_b != null
+                {p.match_points_a != null && p.match_points_b != null && (p.match_points_a > 0 || p.match_points_b > 0)
                   ? `${p.match_points_a}–${p.match_points_b}`
                   : ''}
               </Text>

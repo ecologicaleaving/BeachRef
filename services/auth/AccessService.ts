@@ -291,3 +291,12 @@ export async function watchCoachSession(reset: () => void) {
     previous = current;
   }).data.subscription;
 }
+
+export async function markHistory(match_no: string, role: number, selected: boolean) {
+  const db = await client();
+  const table = db.from('referee_history_marks');
+  const { error } = await (selected
+    ? table.insert({ match_no, role })
+    : table.delete().match({ match_no, role }));
+  if (error) throw error;
+}

@@ -1,6 +1,7 @@
 /** Referee statistics are available to signed-in users via the side menu. */
+import RefereeHistory from '../components/RefereeHistory';
 import { NavigationHeader } from '../components/navigation/NavigationHeader';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,10 +15,10 @@ import { router } from 'expo-router';
 import { Text } from '../components/Typography/Text';
 import { colors, spacing } from '../theme/tokens';
 import { categoryLabel, phaseLabel, shortCategoryLabel } from '../utils/englishLabels';
-import { statoAccesso, tokenCorrente, type StatoAccesso } from '../services/auth/AccessService';
+import { statoAccesso, type StatoAccesso } from '../services/auth/AccessService';
 
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+import { readStats as leggi } from '../services/refereeStatsPages';
+
 
 type Riga = {
   vis_referee_no: string;
@@ -90,7 +91,7 @@ const COLONNE_CATEGORIA = 6;
 
 const COLONNE: { chiave: Ordine; etichetta: string; larghezza: number; numerica: boolean }[] = [
   { chiave: 'referee_name', etichetta: 'Referee', larghezza: 200, numerica: false },
-  { chiave: 'matches', etichetta: 'Matches', larghezza: 80, numerica: true },
+  { chiave: 'matches', etichetta: 'Assignments', larghezza: 110, numerica: true },
   { chiave: 'as_first', etichetta: 'R1', larghezza: 60, numerica: true },
   { chiave: 'as_second', etichetta: 'R2', larghezza: 60, numerica: true },
   { chiave: 'tournaments', etichetta: 'Tournaments', larghezza: 110, numerica: true },
@@ -112,27 +113,6 @@ function etichettaGenere(g: string | null): string {
   // vale la pena inventarne una seconda per la stessa cosa.
   if (g === 'MIXED') return 'M + W';
   return '';
-}
-
-async function leggi<T = Riga>(tabella: string, query: string): Promise<T[]> {
-  // `apikey` resta la chiave anonima — identifica il progetto, non la persona.
-  // E' `Authorization` a portare il token della sessione: senza, PostgREST
-  // parla come `anon`, che dalla 028 non ha piu' nessun permesso qui.
-  const token = await tokenCorrente();
-  const risposta = await fetch(`${SUPABASE_URL}/rest/v1/${tabella}?${query}`, {
-    headers: {
-      apikey: SUPABASE_ANON_KEY!,
-      Authorization: `Bearer ${token ?? SUPABASE_ANON_KEY}`,
-    },
-  });
-  if (!risposta.ok) {
-    // Il 401/404 di PostgREST su una tabella chiusa e' silenzioso quanto un
-    // risultato vuoto: va distinto, altrimenti "nessun dato" e "non ho il
-    // permesso di vedere i dati" sembrano la stessa cosa.
-    const corpo = await risposta.text();
-    throw new Error(`HTTP ${risposta.status} from ${tabella}: ${corpo.slice(0, 200)}`);
-  }
-  return await risposta.json();
 }
 
 export default function RefereeStatsLab() {
@@ -157,6 +137,7 @@ export default function RefereeStatsLab() {
 }
 
 function StatisticsContent() {
+  const [history, setHistory] = useState(false);
   const [carriera, setCarriera] = useState<Riga[]>([]);
   const [stagionali, setStagionali] = useState<Riga[]>([]);
   const [perCategoria, setPerCategoria] = useState<PerCategoria[]>([]);
@@ -184,11 +165,11 @@ function StatisticsContent() {
     setErrore(null);
     try {
       const [c, s, k] = await Promise.all([
-        leggi('referee_career_stats', 'select=*&order=matches.desc&limit=2000'),
-        leggi('referee_season_stats', 'select=*&order=season.desc,matches.desc&limit=20000'),
+        leggi<Riga>('referee_career_stats', 'select=*'),
+        leggi<Riga>('referee_season_stats', 'select=*'),
         leggi<PerCategoria>(
           'referee_category_stats',
-          'select=vis_referee_no,season,category,matches,rank&limit=50000'
+          'select=vis_referee_no,season,category,matches,rank'
         ),
       ]);
       setCarriera(c);
@@ -218,8 +199,10 @@ function StatisticsContent() {
     };
   }, [carica]);
 
+  const detailRequest = useRef(0);
   const apriDettaglio = useCallback(
     async (riga: Riga) => {
+      const request = ++detailRequest.current;
       setAperto(riga);
       setTornei([]);
       setPartite([]);
@@ -232,19 +215,21 @@ function StatisticsContent() {
           leggi<Torneo>(
             'referee_tournament_stats',
             // Prima i tornei che contano, poi i piu' recenti fra pari grado.
-            `select=*&${filtro}&order=rank.asc,last_match.desc&limit=2000`
+            `select=*&${filtro}`
           ),
           leggi<Partita>(
             'referee_match_log',
-            `select=*&${filtro}&order=local_date.desc&limit=5000`
+            `select=*&${filtro}${riga.season ? `&season=eq.${riga.season}` : ''}`
           ),
         ]);
+        if (request !== detailRequest.current) return;
         setTornei(t);
         setPartite(p);
       } catch (e) {
+        if (request !== detailRequest.current) return;
         setErroreDettaglio(e instanceof Error ? e.message : String(e));
       } finally {
-        setCaricaDettaglio(false);
+        if (request === detailRequest.current) setCaricaDettaglio(false);
       }
     },
     []
@@ -427,6 +412,18 @@ function StatisticsContent() {
     );
   }
 
+  if (history && accesso?.stato === 'autorizzato') {
+    return (
+      <ScrollView style={stili.pagina}>
+        <View style={stili.intestazione}>
+          <Pressable onPress={() => setHistory(false)}><Text>← Referee statistics</Text></Pressable>
+          <Text style={stili.titolo}>Historical assignments</Text>
+        </View>
+        <RefereeHistory />
+      </ScrollView>
+    );
+  }
+
   if (caricamento) {
     return (
       <View style={stili.centro}>
@@ -456,7 +453,13 @@ function StatisticsContent() {
       <View style={stili.intestazione}>
         <Text style={stili.titolo}>Referee statistics</Text>
         <Text style={stili.sottotitolo}>
-          Career and season statistics by referee.
+          VIS assignments by referee, including those without a reported score.
+        </Text>
+        <Pressable style={stili.pillola} onPress={() => setHistory(true)}>
+          <Text style={stili.testoPillola}>Historical assignments · 2008–2013</Text>
+        </Pressable>
+        <Text style={stili.sottotitolo}>
+          Latest assignment · {carriera.reduce((last, r) => (r.last_match || '') > last ? r.last_match! : last, '') || '—'}
         </Text>
       </View>
 
@@ -464,7 +467,7 @@ function StatisticsContent() {
         <View style={stili.stagioni}>
           <Pressable
             style={[stili.pillola, stagione === 'carriera' && stili.pillolaAttiva]}
-            onPress={() => setStagione('carriera')}
+            onPress={() => { setAperto(null); setStagione('carriera'); }}
           >
             <Text style={[stili.testoPillola, stagione === 'carriera' && stili.testoPillolaAttiva]}>
               Career
@@ -474,7 +477,7 @@ function StatisticsContent() {
             <Pressable
               key={s}
               style={[stili.pillola, stagione === s && stili.pillolaAttiva]}
-              onPress={() => setStagione(s)}
+              onPress={() => { setAperto(null); setStagione(s); }}
             >
               <Text style={[stili.testoPillola, stagione === s && stili.testoPillolaAttiva]}>
                 {s}
@@ -734,13 +737,13 @@ function StatisticsContent() {
                                 {phaseLabel(p.round_name)}
                               </Text>
                               <Text style={stili.partitaRuolo}>
-                                {p.role === 'FIRST' ? 'R1' : 'R2'}
+                                {p.role === 'FIRST' ? 'R1' : p.role === 'SECOND' ? 'R2' : '—'}
                               </Text>
                               <Text style={stili.partitaSquadre} numberOfLines={1}>
                                 {p.team_a_name ?? '—'} vs {p.team_b_name ?? '—'}
                               </Text>
                               <Text style={stili.partitaPunti}>
-                                {p.match_points_a != null && p.match_points_b != null
+                                {p.match_points_a != null && p.match_points_b != null && (p.match_points_a > 0 || p.match_points_b > 0)
                                   ? `${p.match_points_a}–${p.match_points_b}`
                                   : '—'}
                               </Text>

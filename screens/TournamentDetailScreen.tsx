@@ -2150,7 +2150,7 @@ const TournamentDetailScreenContent: React.FC = () => {
             )}
 
             {activeTab === 'draw' && (
-              <TournamentDraw matches={matches ?? []} loading={matchesLoading || matches === null} />
+              <TournamentDraw getLiveScore={getLiveScore} matches={matches ?? []} loading={matchesLoading || matches === null} />
             )}
 
             {/* Officials Tab Content */}

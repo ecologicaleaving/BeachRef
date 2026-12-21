@@ -1,3 +1,5 @@
+import { bracket, poolTable, withLiveScore } from '../utils/drawAnalysis';
+import type { BeachLive } from '../types/beach-live';
 import React from 'react';
 import { cleanupAsync, fireEvent, renderAsync, screen } from '@testing-library/react-native';
 import { TournamentDraw } from '../components/TournamentDraw';
@@ -62,4 +64,54 @@ it('keeps the origin of a known team collapsed until the game is opened', async 
   expect(screen.getByText('Winner of #2')).toBeTruthy();
   fireEvent.press(screen.getByText('Team X'));
   expect(screen.queryByText('Winner of #2')).toBeNull();
+});
+
+it('ranks a modified pool by the two deciding matches even when third has a better set ratio', () => {
+  const game = VisResponseParser.parseBeachMatches(xml, '8193').find(g => g.visNo === '12')!;
+  const pool = ['AC', 'BD', 'AB', 'CD'].map((pair, index) => {
+    const slot = (n: number) => index < 2 ? '' : '<' + (index === 2 ? 'Winner' : 'Loser') + ' NoMatch="' + n + '" />';
+    return { ...game, team1: { ...game.team1, teamName: pair.charAt(0) },
+      team2: { ...game.team2, teamName: pair.charAt(1) }, teamAType: slot(1), teamBType: slot(2),
+      result: { team1Sets: 2, team2Sets: index < 2 ? 1 : 0, winner: 1 as const,
+        setScores: index < 2 ? [21, 17, 18, 21, 15, 10] : [21, 11, 21, 14] } };
+  });
+  const { settled, table } = poolTable(pool);
+  expect(settled).toBe(true);
+  expect(table.map(row => row.name)).toEqual(['A', 'B', 'C', 'D']);
+  expect(table[1]).toMatchObject({ won: 1, lost: 1, setsFor: 2, setsAgainst: 3, pointsFor: 79, pointsAgainst: 90 });
+});
+
+it('connects semifinals to both medal matches only via explicit references', () => {
+  const games = VisResponseParser.parseBeachMatches(xml, '8193');
+  const semi = games.find(g => g.visNo === '13')!;
+  const gold = games.find(g => g.visNo === '14')!;
+  const bronze = { ...gold, visNo: '16', roundName: 'Final 3rd Place',
+    teamAType: '<Loser NoMatch="3" />', teamBType: '<Loser NoMatch="2" />' };
+  const layout = bracket([
+    { label: 'Semifinals', games: [{ ...semi, visNo: '15', noInTournament: '3' }, semi] },
+    { label: bronze.roundName, games: [bronze] }, { label: 'Final 1st Place', games: [gold] },
+  ]);
+  expect(layout.columns).toHaveLength(2);
+  expect(layout.links.map(l => [l.from.game.visNo, l.loser])).toEqual([
+    ['13', false], ['15', false], ['15', true], ['13', true],
+  ]);
+});
+
+it('shows live rallies in the bracket and counts the result only after completion', async () => {
+  const matches = VisResponseParser.parseBeachMatches(xml.replace('TeamAName="Two"/>', 'TeamAName="Two" TeamBName="Four"/>'), '8193');
+  const game = matches.find(g => g.visNo === '13')!;
+  const live = { match: { no: 13, status: 'InProgress' }, sets: [
+    { status: 'Finished', pointsTeamA: 21, pointsTeamB: 15 },
+    { status: 'InProgress', pointsTeamA: 10, pointsTeamB: 8 },
+  ] } as unknown as BeachLive;
+  await renderAsync(React.createElement(TournamentDraw, { matches, loading: false, getLiveScore: () => live }));
+  fireEvent.press(screen.getByText('Bracket'));
+  expect(screen.getByText(/21–15.*10–8/)).toBeTruthy();
+  expect(poolTable([withLiveScore(game, live)]).table[0]?.won).toBe(0);
+  const done = { ...live, match: { ...live.match, status: 'Finished' as const },
+    sets: live.sets.map(set => ({ ...set, status: 'Finished' as const, pointsTeamA: 21 })) };
+  expect(poolTable([withLiveScore(game, done)]).table[0]?.won).toBe(1);
+  fireEvent.press(screen.getByText('Pools'));
+  fireEvent.press(screen.getByText('Standings'));
+  expect(screen.getByText('Pool A · Standings')).toBeTruthy();
 });

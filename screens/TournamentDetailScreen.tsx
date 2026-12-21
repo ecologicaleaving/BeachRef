@@ -1,3 +1,4 @@
+import { FullBracket, enterBracket } from '../components/FullBracket';
 import { TeamEntries } from '../components/TeamEntries';
 import type { DrawId, EntryTournament } from '../utils/upcomingDraws';
 import { useEventStatuses } from '../hooks/useEventStatuses';
@@ -285,6 +286,11 @@ const ExpandedFiltersView: React.FC<{
 const TournamentDetailScreenContent: React.FC = () => {
   const [detailedTournament, setDetailedTournament] = useState<TournamentCore | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [drawView, setDrawView] = useState({ full: false, id: '', stage: '' });
+  function openBracket(id: string, stage: string) {
+    enterBracket();
+    setDrawView({ full: true, id, stage });
+  }
   const [selected, setSelected] = useState<BeachMatchCore | null>(null);
   const [matches, setMatches] = useState<BeachMatchCore[] | null>(null);
   const [matchesLoading, setMatchesLoading] = useState(false);
@@ -1822,6 +1828,9 @@ const TournamentDetailScreenContent: React.FC = () => {
     <View style={styles.container}>
       {current && <MatchSheet key={current.visNo} game={current}
         live={getLiveScore(Number(current.visNo))} close={() => setSelected(null)} />}
+      {drawView.full ? <FullBracket matches={matches ?? []} loading={matchesLoading || matches === null}
+        initial={drawView.id} stage={drawView.stage} getLiveScore={getLiveScore}
+        close={(id, stage) => setDrawView({ full: false, id, stage })} /> : <>
       <NavigationHeader
         title={tournament?.name}
         subtitle={activeTab === 'schedule' ? 'Schedule & Results' : activeTab === 'draw' ? 'Pools & Draw' : activeTab === 'teams' ? 'Teams' : 'Officials'}
@@ -2171,7 +2180,7 @@ const TournamentDetailScreenContent: React.FC = () => {
             )}
 
             {activeTab === 'draw' && (
-              <TournamentDraw getLiveScore={getLiveScore} matches={matches ?? []} loading={matchesLoading || matches === null} />
+              <TournamentDraw initialEvent={drawView.id} initialStage={drawView.stage} expand={openBracket} getLiveScore={getLiveScore} matches={matches ?? []} loading={matchesLoading || matches === null} />
             )}
 
             {activeTab === 'teams' && (
@@ -2213,9 +2222,11 @@ const TournamentDetailScreenContent: React.FC = () => {
         activeTab={activeTab}
         onTabChange={(tab) => {
           scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+          if (tab === 'draw' && Platform.OS === 'web') openBracket('', '');
           setActiveTab(tab);
         }}
       />
+      </>}
     </View>
     </MatchSelection.Provider>
   );

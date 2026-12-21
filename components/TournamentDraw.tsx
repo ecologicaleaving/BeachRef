@@ -52,7 +52,7 @@ function pairLabel(name: string) {
   return name.replace('/', '/\u200b').replace(/ ([A-Z]\.)(?=\/|$)/g, '\u00a0$1');
 }
 
-function Game({ match }: { match: BeachMatchCore }) {
+function Game({ match, compact = false }: { match: BeachMatchCore; compact?: boolean }) {
   const select = React.useContext(MatchSelection);
   const [open, setOpen] = useState(false);
   const sources = [slotLabel(match.teamAType), slotLabel(match.teamBType)];
@@ -64,7 +64,7 @@ function Game({ match }: { match: BeachMatchCore }) {
   const time = (match as BeachMatchCore & { localTime?: string }).localTime?.slice(0, 5);
   return (
     <Pressable accessibilityRole="button" accessibilityState={select ? {} : { expanded: open }}
-      onPress={() => select ? select(match) : setOpen(!open)} style={({ pressed }) => [s.game, (open || pressed) && s.open]}>
+      onPress={() => select ? select(match) : setOpen(!open)} style={({ pressed }) => [s.game, compact && s.tight, (open || pressed) && s.open]}>
       <View style={s.row}>
         <View style={s.number}>
           <Text style={s.matchNo}>#{number}</Text>
@@ -79,11 +79,11 @@ function Game({ match }: { match: BeachMatchCore }) {
               <View key={i}>
                 <View style={s.row}>
                   {!!team.countryCode && name && <FlagImage countryCode={team.countryCode} showPlaceholder={false} />}
-                  <Text style={[s.name, winner && s.winner]}>
+                  <Text style={[s.name, compact && s.compactName, winner && s.winner]}>
                     {name ? pairLabel(name) : source || 'TBD'}
                   </Text>
                   {result && <SetPoints scores={scores} side={i} />}
-                  {result && <Text style={[s.score, winner && s.winningScore]}>{i ? result.team2Sets : result.team1Sets}</Text>}
+                  {result && <Text style={[s.score, compact && s.compactScore, winner && s.winningScore]}>{i ? result.team2Sets : result.team1Sets}</Text>}
                 </View>
                 {open && name && source && source !== 'Draw pending' && <Text style={s.small}>{source}</Text>}
               </View>
@@ -160,20 +160,34 @@ function RoundList({ stage }: { stage: Stage }) {
   );
 }
 
-function PoolView({ stage }: { stage: Stage }) {
-  const wide = useWindowDimensions().width >= 800;
+export function PoolView({ stage }: { stage: Stage }) {
+  const { width } = useWindowDimensions();
   const [selection, choose] = useState('');
   const pool = stage.rounds.find(r => r.label === selection)
     || stage.rounds.find(r => r.games.some(running)) || stage.rounds[0]!;
-  const { table, settled } = poolTable(pool.games);
+  const all = selection === 'all';
+  const columns = all ? Math.max(1, Math.floor(width / 740)) : 1;
   return (
-    <>
+    <View style={s.poolLayout}>
       <View style={s.options}>
+        <Choice compact label="All" selected={all} onPress={() => choose('all')} />
         {stage.rounds.map(r => (
-          <Choice key={r.label} compact label={shortRound(r.label)} selected={r === pool}
+          <Choice key={r.label} compact label={shortRound(r.label)} selected={!all && r === pool}
             live={r.games.some(running)} onPress={() => choose(r.label)} />
         ))}
       </View>
+      <View style={s.grid}>
+        {(all ? stage.rounds : [pool]).map(group => <View key={group.label} style={[s.group, { width: `${100 / columns}%` }]}>
+          <PoolCard pool={group} wide={width >= 680} />
+        </View>)}
+      </View>
+    </View>
+  );
+}
+
+function PoolCard({ pool, wide }: { pool: Stage['rounds'][number]; wide: boolean }) {
+  const { table, settled } = poolTable(pool.games);
+  return (
       <View style={[s.poolLayout, wide && s.wide]}>
       <View style={[s.card, wide && s.column]}>
         <View style={s.heading}>
@@ -189,12 +203,9 @@ function PoolView({ stage }: { stage: Stage }) {
         {table.map(row => (
           <View key={row.country + ':' + row.name} style={[s.stats, row.won > 0 && row.place === 1 && s.leader]}>
             <Text style={s.place}>{row.won + row.lost ? row.place : '–'}</Text>
-            <View style={s.fill}>
-              <Text style={s.team}>{pairLabel(row.name)}</Text>
-              {!!row.country && <View style={s.row}>
-                <FlagImage countryCode={row.country} showPlaceholder={false} />
-                <Text style={s.small}>{row.country}</Text>
-              </View>}
+            <View style={[s.fill, s.row]}>
+              {!!row.country && <FlagImage countryCode={row.country} showPlaceholder={false} />}
+              <Text style={[s.team, s.fill]}>{pairLabel(row.name)}</Text>
             </View>
             <Text style={s.record}>{row.won}–{row.lost}</Text>
             <Text style={s.record}>{row.setsFor}–{row.setsAgainst}</Text>
@@ -202,23 +213,22 @@ function PoolView({ stage }: { stage: Stage }) {
           </View>
         ))}
         <Text style={s.note}>{!table.length ? 'Teams pending in VIS.' : settled
-          ? 'Calculated from the winners’ and elimination matches. Points show rallies won and lost.'
-          : 'Provisional · Completed matches only. Ordered by wins, fewer losses, then set and rally ratios when available.'}</Text>
+          ? 'Calculated from the winners’ and elimination matches.'
+          : 'Provisional · Completed matches only.'}</Text>
       </View>
       <View style={[s.card, wide && s.column]}>
         <View style={s.heading}>
           <Text style={s.headingText}>{pool.label} · Matches</Text>
           <Text style={s.count}>{pool.games.filter(closed).length}/{pool.games.length} played</Text>
         </View>
-        {pool.games.map(game => <Game key={game.visNo} match={game} />)}
+        {pool.games.map(game => <Game compact key={game.visNo} match={game} />)}
       </View>
       </View>
-    </>
   );
 }
 
 function StageView({ stage, expand, initial }: { stage: Stage; expand: (() => void) | undefined; initial: boolean }) {
-  const [visual, setVisual] = useState(initial);
+  const [visual, setVisual] = useState(initial || stage.label === 'Pools');
   const pools = stage.label === 'Pools';
   return (
     <>
@@ -312,6 +322,9 @@ const s = StyleSheet.create({
   count: { fontSize: 12, fontWeight: '600', color: '#405569' },
   gold: { backgroundColor: '#ffedbb' },
   bronze: { backgroundColor: '#f7e1ce' },
+  tight: { paddingVertical: 5, paddingHorizontal: 6 },
+  compactName: { fontSize: 13, lineHeight: 16 },
+  compactScore: { lineHeight: 19, width: 21 },
   game: { borderTopWidth: 1, borderColor: '#e6ebef', paddingVertical: 10, paddingHorizontal: 10 },
   open: { backgroundColor: '#e8f6f5' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -329,7 +342,7 @@ const s = StyleSheet.create({
   score: { flexShrink: 0, fontSize: 14, fontWeight: '700', width: 25, lineHeight: 24, textAlign: 'center', borderRadius: 6, color: muted, backgroundColor: '#eef2f5' },
   winningScore: { backgroundColor: teal, color: 'white' },
   chevron: { fontSize: 21, color: '#8293a5' },
-  stats: { flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderTopWidth: 1, borderColor: '#edf0f3' },
+  stats: { flexDirection: 'row', paddingVertical: 8, paddingHorizontal: 8, alignItems: 'center', borderTopWidth: 1, borderColor: '#edf0f3' },
   legend: { paddingVertical: 7, backgroundColor: '#f5f7fa' },
   leader: { backgroundColor: '#e5f6f0' },
   place: { width: 23, color: teal, fontWeight: '800', textAlign: 'center', fontSize: 14, marginRight: 4 },

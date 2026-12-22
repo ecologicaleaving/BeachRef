@@ -1,33 +1,5 @@
-/**
- * La scheda di un arbitro (issue #91).
- *
- * Si arriva qui cliccando il NOME nella tabella; cliccando altrove si apre il
- * pannello in linea, che resta comodo per un'occhiata veloce senza perdere il
- * posto nell'elenco. Due gesti, due profondita'.
- *
- * ## Il disegno, e cosa ha guidato le scelte
- *
- * La domanda che una scheda arbitro deve saper rispondere in tre secondi non
- * e' "quante partite ha fatto" — quella e' facile e la sa gia' la tabella. E':
- * **a che livello arbitra questa persona, e da quanto**. Da qui:
- *
- * 1. **Le finali stanno in cima**, con il livello del torneo accanto. "Tre
- *    finali" non dice nulla finche' non sai se erano Futures o Elite16, ed e'
- *    la prima cosa che un designatore guarda.
- * 2. **La linea del tempo prima dei totali.** Una carriera e' una forma: chi
- *    cresce, chi si e' fermato, chi torna. Un totale di 600 partite nasconde
- *    tutte e tre.
- * 3. **Le categorie in ordine di importanza, non di volume** (`category_rank`,
- *    migration 035). Ordinarle per numero metterebbe i Futures in cima a ogni
- *    scheda, che e' vero e inutile.
- * 4. **Niente colore dove non significa.** L'oro (`colors.accent`) e' riservato
- *    a cio' che e' di vertice: finali e barra piu' alta. Se colorassi tutto,
- *    non guiderebbe piu' l'occhio da nessuna parte.
- *
- * Every signed-in identity can read statistics (migration 037).
- * Anonymous reads remain blocked by the database.
- */
-
+import { stats } from '../../theme/refereeStats';
+import { FlagImage } from '../../components/FlagImage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -39,7 +11,7 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from '../../components/Typography/Text';
-import { colors, spacing, brandBlue, neutrals } from '../../theme/tokens';
+import { colors, spacing } from '../../theme/tokens';
 import { categoryLabel, phaseLabel } from '../../utils/englishLabels';
 import { statoAccesso, type StatoAccesso } from '../../services/auth/AccessService';
 
@@ -109,7 +81,7 @@ const ORDINE_FASI = [
 const FASI_DI_VERTICE = ['Finale', 'Finale 3o posto', 'Semifinale', 'Quarti'];
 
 export default function SchedaArbitro() {
-  const { vis } = useLocalSearchParams<{ vis: string }>();
+  const { vis, season } = useLocalSearchParams<{ vis: string; season?: string }>();
   const { width } = useWindowDimensions();
   const stretto = width < 760;
 
@@ -133,6 +105,7 @@ export default function SchedaArbitro() {
         leggi<Partita>('referee_match_log', `select=*&${f}`),
       ]);
       setCarriera(c[0] ?? null);
+      setStagione(s.some(row => row.season === Number(season)) ? Number(season) : 'carriera');
       setStagioni(s.reverse());
       setCategorie(k);
       setPartite(p);
@@ -141,7 +114,7 @@ export default function SchedaArbitro() {
     } finally {
       setCaricamento(false);
     }
-  }, [vis]);
+  }, [vis, season]);
 
   useEffect(() => {
     (async () => {
@@ -256,9 +229,10 @@ export default function SchedaArbitro() {
           <View style={st.medaglione}>
             <Text style={st.iniziali}>{iniziali(carriera.referee_name)}</Text>
           </View>
-          <View style={{ flex: 1, minWidth: 220 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={st.nome}>{carriera.referee_name ?? `#${carriera.vis_referee_no}`}</Text>
             <View style={st.targhette}>
+              {!!carriera.federation_code && <FlagImage federationCode={carriera.federation_code} showPlaceholder={false} />}
               <Targhetta testo={carriera.federation_code ?? '—'} forte />
               <Targhetta testo={`VIS ${carriera.vis_referee_no}`} />
               <Targhetta
@@ -268,10 +242,6 @@ export default function SchedaArbitro() {
             </View>
           </View>
         </View>
-
-        <Text style={st.avviso}>
-          Includes VIS assignments with a referee ID, even without a reported score. A dash indicates an unknown role or score. Coverage is partial, especially in 2014 and earlier.
-        </Text>
 
         {/* ---- Selettore stagione ----------------------------------------- */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={st.selettore}>
@@ -285,6 +255,16 @@ export default function SchedaArbitro() {
           ))}
         </ScrollView>
 
+        {/* ---- I numeri --------------------------------------------------- */}
+        <Sezione titolo={stagione === 'carriera' ? 'Career totals' : `Season ${stagione}`}>
+          <View style={st.numeri}>
+            <Numero n={nPartite} etichetta="assignments" grande />
+            <Numero n={nTornei} etichetta="tournaments" />
+            <Numero n={nPrimo} etichetta="as 1st referee" sotto={`${quotaPrimo}%`} />
+            <Numero n={nSecondo} etichetta="as 2nd referee" sotto={`${nPartite ? Math.round(100 * nSecondo / nPartite) : 0}%`} />
+          </View>
+        </Sezione>
+
         {/* ---- Le finali, per prime --------------------------------------- */}
         <Sezione titolo="Championship rounds" nota="Excludes placement finals and semifinals">
           <View style={st.vertice}>
@@ -293,7 +273,7 @@ export default function SchedaArbitro() {
                 <Text style={[st.verticeN, v.fase === 'Finale' && st.verticeNOro]}>{v.totale}</Text>
                 <Text style={st.verticeFase}>{phaseLabel(v.fase)}</Text>
                 {v.per.length > 0 && (
-                  <Text style={st.verticeDettaglio} numberOfLines={3}>
+                  <Text style={st.verticeDettaglio}>
                     {v.per.map(([c, n]) => `${n} ${categoryLabel(c)}`).join('\n')}
                   </Text>
                 )}
@@ -304,8 +284,8 @@ export default function SchedaArbitro() {
 
         {/* ---- La forma della carriera ------------------------------------ */}
         {stagione === 'carriera' && stagioni.length > 1 && (
-          <Sezione titolo="Career over time" nota="Matches per season">
-            <View style={st.timeline}>
+          <Sezione titolo="Career over time" nota="Tap a season to see its assignments">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.timeline}>
               {stagioni.map((s) => (
                 <Pressable key={s.season} style={st.annoCol} onPress={() => setStagione(s.season)}>
                   <Text style={st.annoN}>{s.matches}</Text>
@@ -317,28 +297,17 @@ export default function SchedaArbitro() {
                       ]}
                     />
                   </View>
-                  <Text style={st.annoEtichetta}>{String(s.season).slice(2)}</Text>
+                  <Text style={st.annoEtichetta}>{String(s.season)}</Text>
                 </Pressable>
               ))}
-            </View>
-
+            </ScrollView>
           </Sezione>
         )}
 
-        {/* ---- I numeri --------------------------------------------------- */}
-        <Sezione titolo={stagione === 'carriera' ? 'Career totals' : `Season ${stagione}`}>
-          <View style={st.numeri}>
-            <Numero n={nPartite} etichetta="assignments" grande />
-            <Numero n={nTornei} etichetta="tournaments" />
-            <Numero n={nPrimo} etichetta="as 1st referee" sotto={`${quotaPrimo}%`} />
-            <Numero n={nSecondo} etichetta="as 2nd referee" sotto={`${nPartite ? Math.round(100 * nSecondo / nPartite) : 0}%`} />
-          </View>
-        </Sezione>
-
         {/* ---- Livello e area --------------------------------------------- */}
-        <View style={[st.duecolonne, stretto && st.unacolonna]}>
+        <View style={st.duecolonne}>
           <View style={st.mezza}>
-            <Sezione titolo="Tournament level" nota="By level of importance">
+            <Sezione titolo="Tournament level" nota="Ordered by tournament level">
               {perCategoria.map(([c, v], i) => (
                 <Barra
                   key={c}
@@ -377,10 +346,16 @@ export default function SchedaArbitro() {
           </View>
         </Sezione>
 
+        <Text style={st.avviso}>
+          Includes VIS assignments with a referee ID, even without a reported score. A dash indicates an unknown role or score. Coverage is partial, especially in 2014 and earlier.
+        </Text>
+
         {/* ---- Partite ----------------------------------------------------- */}
         <Sezione titolo={`Matches (${inSelezione.length})`}>
           {inSelezione.slice(0, 50).map((p) => (
-            <View key={p.match_no} style={st.riga}>
+            <View key={p.match_no} style={[st.riga, stretto && st.mobileRow]}>
+              {stretto && <Text style={st.mobileTitle}>{p.tournament_name ?? `Tournament ${p.tournament_no}`}{p.gender ? ` · ${p.gender}` : ''}</Text>}
+              <View style={st.matchMeta}>
               <Text style={st.rData}>{p.local_date ?? '—'}</Text>
               {!stretto && (
                 <Text style={st.rTorneo} numberOfLines={1}>
@@ -389,20 +364,22 @@ export default function SchedaArbitro() {
                 </Text>
               )}
               <Text
-                style={[st.rFase, FASI_DI_VERTICE.includes(p.phase ?? '') && st.rFaseVertice]}
-                numberOfLines={2}
+                style={[st.rFase, stretto && st.mobilePhase, FASI_DI_VERTICE.includes(p.phase ?? '') && st.rFaseVertice]}
               >
                 {phaseLabel(p.phase)}
               </Text>
               <Text style={st.rRuolo}>{p.role === 'FIRST' ? 'R1' : p.role === 'SECOND' ? 'R2' : '—'}</Text>
-              <Text style={st.rSquadre} numberOfLines={1}>
+              </View>
+              <View style={st.matchTeams}>
+              <Text style={st.rSquadre}>
                 {p.team_a_name ?? '—'} vs {p.team_b_name ?? '—'}
               </Text>
               <Text style={st.rPunti}>
                 {p.match_points_a != null && p.match_points_b != null && (p.match_points_a > 0 || p.match_points_b > 0)
                   ? `${p.match_points_a}–${p.match_points_b}`
-                  : ''}
+                  : '—'}
               </Text>
+              </View>
             </View>
           ))}
           {inSelezione.length > 50 && (
@@ -504,16 +481,16 @@ function Barra({
   max: number;
   evidenzia?: boolean;
 }) {
-  const quota = max > 0 ? Math.max(2, Math.round((100 * n) / max)) : 0;
+  const quota = max > 0 ? (100 * n) / max : 0;
   return (
     <View style={st.barraRiga}>
-      <Text style={st.barraE} numberOfLines={1}>
-        {etichetta}
-      </Text>
+      <View style={st.barLabel}>
+        <Text style={st.barraE}>{etichetta}</Text>
+        <Text style={st.barraN}>{n.toLocaleString('en-US')}</Text>
+      </View>
       <View style={st.barraFondo}>
         <View style={[st.barraPieno, evidenzia && st.barraPienoOro, { width: `${quota}%` }]} />
       </View>
-      <Text style={st.barraN}>{n}</Text>
     </View>
   );
 }
@@ -521,89 +498,49 @@ function Barra({
 /* ------------------------------------------------------------------------- */
 
 const st = StyleSheet.create({
-  pagina: { flex: 1, backgroundColor: colors.background },
+  pagina: { flex: 1, backgroundColor: stats.canvas },
   contenuto: { paddingBottom: spacing.xxl, alignItems: 'center' },
-  colonna: { width: '100%', maxWidth: 960, paddingHorizontal: spacing.lg },
+  colonna: { width: '100%', maxWidth: 1040, paddingHorizontal: 12 },
   centro: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.lg,
-    backgroundColor: colors.background,
+    backgroundColor: stats.canvas,
   },
 
-  indietro: { color: colors.textSecondary, paddingVertical: spacing.md, fontSize: 14 },
-
-  testata: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md },
-  medaglione: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iniziali: { color: colors.onPrimary, fontSize: 24, fontWeight: '700', letterSpacing: 0.5 },
-  nome: { fontSize: 32, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.25 },
-  targhette: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: spacing.sm },
-  targhetta: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: 4,
-    backgroundColor: '#F4F4F5',
-  },
-  targhettaForte: { backgroundColor: brandBlue[900] },
-  targhettaT: { fontSize: 12, color: colors.textSecondary, fontWeight: '600' },
-  targhettaTForte: { color: neutrals.bgSurface },
-
-  selettore: { marginTop: spacing.lg, marginBottom: spacing.xs },
-  chip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    marginRight: 6,
-  },
-  chipAttivo: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipT: { color: colors.textSecondary, fontSize: 13 },
-  chipTAttivo: { color: colors.onPrimary, fontWeight: '600' },
-
-  sezione: { marginTop: spacing.xl },
-  sezioneTestata: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm, marginBottom: spacing.md },
-  sezioneTitolo: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  sezioneNota: { fontSize: 12, color: colors.textTertiary },
-
-  vertice: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  cartaVertice: {
-    flexGrow: 1,
-    flexBasis: 150,
-    minHeight: 108,
-    padding: spacing.md,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  cartaOro: { borderColor: colors.accent, borderWidth: 2 },
-  verticeN: { fontSize: 34, fontWeight: '700', color: colors.textPrimary, lineHeight: 38 },
+  indietro: { color: stats.accent, fontWeight: '700', paddingVertical: 12, fontSize: 14 },
+  testata: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, backgroundColor: stats.ink, borderRadius: 16 },
+  medaglione: { width: 52, height: 52, borderRadius: 26, backgroundColor: stats.tint, alignItems: 'center', justifyContent: 'center' },
+  iniziali: { color: stats.accent, fontSize: 20, fontWeight: '800' },
+  nome: { fontSize: 23, lineHeight: 28, fontWeight: '800', color: colors.surface },
+  targhette: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  targhetta: { paddingHorizontal: 5, paddingVertical: 2 },
+  targhettaForte: { backgroundColor: stats.tint, borderRadius: 5 },
+  targhettaT: { fontSize: 12, lineHeight: 17, color: stats.light, fontWeight: '600' },
+  targhettaTForte: { color: stats.accent },
+  selettore: { flexGrow: 0, flexShrink: 0, marginTop: 12 },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: stats.edge, backgroundColor: colors.surface, marginRight: 6 },
+  chipAttivo: { backgroundColor: stats.accent, borderColor: stats.accent },
+  chipT: { color: stats.muted, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  chipTAttivo: { color: colors.surface },
+  sezione: { marginTop: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: stats.edge, backgroundColor: colors.surface },
+  sezioneTestata: { gap: 2, marginBottom: 12 },
+  sezioneTitolo: { fontSize: 18, lineHeight: 24, fontWeight: '800', color: stats.ink },
+  sezioneNota: { fontSize: 12, lineHeight: 17, color: stats.muted },
+  vertice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  cartaVertice: { flexGrow: 1, flexBasis: 124, padding: 10, borderRadius: 10, backgroundColor: stats.canvas },
+  cartaOro: { backgroundColor: stats.medal },
+  verticeN: { fontSize: 28, fontWeight: '800', color: stats.ink, lineHeight: 32 },
   verticeNOro: { color: colors.accent },
-  verticeFase: { fontSize: 13, color: colors.textSecondary, fontWeight: '600' },
-  verticeDettaglio: { marginTop: 6, fontSize: 11, color: colors.textTertiary, lineHeight: 15 },
-
-  timeline: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, flexWrap: 'wrap' },
-  annoCol: { alignItems: 'center', width: 40 },
-  annoN: { fontSize: 10, color: colors.textTertiary, marginBottom: 2 },
+  verticeFase: { fontSize: 13, lineHeight: 18, color: stats.ink, fontWeight: '700' },
+  verticeDettaglio: { marginTop: 6, fontSize: 12, color: stats.muted, lineHeight: 17 },
+  timeline: { flexGrow: 1, alignItems: 'flex-end', gap: 5 },
+  annoCol: { flexGrow: 1, alignItems: 'center', minWidth: 42 },
+  annoN: { fontSize: 12, fontWeight: '700', color: stats.ink },
   annoFondo: { height: 76, justifyContent: 'flex-end' },
-  annoBarra: { width: 22, backgroundColor: brandBlue[600], borderRadius: 3 },
-  annoEtichetta: { fontSize: 11, color: colors.textSecondary, marginTop: 4 },
+  annoBarra: { width: 24, backgroundColor: stats.fill, borderTopLeftRadius: 5, borderTopRightRadius: 5 },
+  annoEtichetta: { fontSize: 12, color: stats.muted, marginTop: 4 },
   avviso: {
     marginTop: spacing.md,
     fontSize: 12,
@@ -614,23 +551,23 @@ const st = StyleSheet.create({
     paddingLeft: spacing.sm,
   },
 
-  numeri: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xl },
-  numero: { minWidth: 92 },
-  numeroN: { fontSize: 24, fontWeight: '700', color: colors.textPrimary },
-  numeroNGrande: { fontSize: 40, lineHeight: 44, letterSpacing: -0.5 },
-  numeroE: { fontSize: 12, color: colors.textTertiary },
-  numeroS: { fontSize: 12, color: colors.textSecondary, fontWeight: '600' },
+  numeri: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  numero: { flexBasis: 124, flexGrow: 1, backgroundColor: stats.tint, padding: 10, borderRadius: 10 },
+  numeroN: { fontSize: 25, lineHeight: 30, fontWeight: '800', color: stats.ink },
+  numeroNGrande: { color: stats.accent },
+  numeroE: { fontSize: 13, lineHeight: 18, color: stats.ink },
+  numeroS: { fontSize: 13, lineHeight: 18, color: stats.accent, fontWeight: '700' },
 
-  duecolonne: { flexDirection: 'row', gap: spacing.xl },
-  unacolonna: { flexDirection: 'column', gap: 0 },
-  mezza: { flex: 1, minWidth: 260 },
-
-  barraRiga: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 3 },
-  barraE: { width: 148, color: colors.textSecondary, fontSize: 13 },
-  barraFondo: { flex: 1, height: 8, backgroundColor: '#F4F4F5', borderRadius: 4 },
-  barraPieno: { height: 8, backgroundColor: brandBlue[600], borderRadius: 4 },
-  barraPienoOro: { backgroundColor: colors.accent },
-  barraN: { width: 48, textAlign: 'right', color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  // Wrap along the horizontal axis. Each chart keeps its own natural height.
+  duecolonne: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 12 },
+  mezza: { flexBasis: 350, flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
+  barraRiga: { paddingVertical: 6, gap: 5 },
+  barLabel: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  barraE: { flex: 1, color: stats.ink, fontSize: 14, lineHeight: 19, fontWeight: '500' },
+  barraFondo: { height: 5, backgroundColor: stats.track, borderRadius: 4 },
+  barraPieno: { height: 5, minWidth: 2, backgroundColor: stats.fill, borderRadius: 4 },
+  barraPienoOro: { backgroundColor: stats.gold },
+  barraN: { color: stats.ink, fontSize: 15, lineHeight: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
 
   fasi: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   fasePillola: {
@@ -640,7 +577,7 @@ const st = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    minWidth: 96,
+    flexBasis: 122, flexGrow: 1,
   },
   fasePillolaN: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
   fasePillolaT: { fontSize: 11, color: colors.textTertiary },
@@ -653,13 +590,18 @@ const st = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  mobileRow: { flexDirection: 'column', alignItems: 'stretch', gap: 4, paddingVertical: 12 },
+  mobileTitle: { color: stats.ink, fontWeight: '700', fontSize: 14, lineHeight: 19 },
+  mobilePhase: { flex: 1 },
+  matchMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  matchTeams: { flexDirection: 'row', alignItems: 'center', gap: 6, flexGrow: 1, flexBasis: 'auto', flexShrink: 1 },
   rData: { width: 88, color: colors.textTertiary, fontSize: 12 },
   rTorneo: { width: 190, color: colors.textPrimary, fontSize: 13 },
   rFase: { width: 104, color: colors.textTertiary, fontSize: 12 },
   rFaseVertice: { color: colors.accent, fontWeight: '700' },
   rRuolo: { width: 24, color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
   rSquadre: { flex: 1, color: colors.textSecondary, fontSize: 13 },
-  rPunti: { width: 44, textAlign: 'right', color: colors.textPrimary, fontSize: 13 },
+  rPunti: { width: 40, fontWeight: '800', textAlign: 'right', color: colors.textPrimary, fontSize: 13 },
 
   nota: { marginTop: spacing.md, fontSize: 12, color: colors.textTertiary, lineHeight: 17 },
   vuotoTitolo: { fontSize: 22, fontWeight: '700', color: colors.textPrimary, marginBottom: 6 },

@@ -1,8 +1,11 @@
 /** Referee statistics are available to signed-in users via the side menu. */
+import { stats } from '../theme/refereeStats';
+import { FlagImage } from '../components/FlagImage';
 import RefereeHistory from '../components/RefereeHistory';
 import { NavigationHeader } from '../components/navigation/NavigationHeader';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  useWindowDimensions,
   ActivityIndicator,
   Pressable,
   RefreshControl,
@@ -137,6 +140,10 @@ export default function RefereeStatsLab() {
 }
 
 function StatisticsContent() {
+  const { width } = useWindowDimensions();
+  const [table, setTable] = useState<boolean | null>(null);
+  const [limit, setLimit] = useState(40);
+  const full = table ?? width >= 850;
   const [history, setHistory] = useState(false);
   const [carriera, setCarriera] = useState<Riga[]>([]);
   const [stagionali, setStagionali] = useState<Riga[]>([]);
@@ -450,20 +457,27 @@ function StatisticsContent() {
       style={stili.pagina}
       refreshControl={<RefreshControl refreshing={false} onRefresh={carica} />}
     >
-      <View style={stili.intestazione}>
-        <Text style={stili.titolo}>Referee statistics</Text>
-        <Text style={stili.sottotitolo}>
-          VIS assignments by referee, including those without a reported score.
-        </Text>
-        <Pressable style={stili.pillola} onPress={() => setHistory(true)}>
-          <Text style={stili.testoPillola}>Historical assignments · 2008–2013</Text>
+      <View style={stili.banner}>
+        <Text style={stili.bannerTitle}>Referee statistics</Text>
+        <Text style={stili.last}>Latest assignment · {carriera.reduce((last, r) => (r.last_match || '') > last ? r.last_match! : last, '') || '—'}</Text>
+        <View style={stili.summary}>
+          <View>
+            <Text style={stili.big}>{totali.arbitri.toLocaleString('en-US')}</Text>
+            <Text style={stili.last}>Referees</Text>
+          </View>
+          <View>
+            <Text style={stili.big}>{totali.designazioni.toLocaleString('en-US')}</Text>
+            <Text style={stili.last}>Assignments</Text>
+          </View>
+        </View>
+        <Pressable style={stili.historyLink} onPress={() => setHistory(true)}>
+          <Text style={stili.historyText}>Historical assignments · 2008–2013</Text>
+          <Text style={stili.historyText}>›</Text>
         </Pressable>
-        <Text style={stili.sottotitolo}>
-          Latest assignment · {carriera.reduce((last, r) => (r.last_match || '') > last ? r.last_match! : last, '') || '—'}
-        </Text>
       </View>
 
       <View style={stili.filtri}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
         <View style={stili.stagioni}>
           <Pressable
             style={[stili.pillola, stagione === 'carriera' && stili.pillolaAttiva]}
@@ -486,6 +500,7 @@ function StatisticsContent() {
           ))}
         </View>
 
+        </ScrollView>
         <TextInput
           style={stili.ricerca}
           placeholder="Search by name or federation…"
@@ -494,11 +509,46 @@ function StatisticsContent() {
           onChangeText={setCerca}
         />
 
-        <Text style={stili.riepilogo}>
-          {totali.arbitri} {totali.arbitri === 1 ? 'referee' : 'referees'} · {totali.designazioni} {totali.designazioni === 1 ? 'assignment' : 'assignments'}
-        </Text>
+        <View style={stili.switcher}>
+          {['Overview', 'Full table'].map((label, i) => (
+            <Pressable key={label} style={[stili.tab, full === (i === 1) && stili.selected]}
+              onPress={() => setTable(i === 1)}>
+              <Text style={full === (i === 1) ? stili.tabActive : stili.tabText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
 
+      {!full ? (
+        <View style={stili.list}>
+          <View style={stili.listHeader}>
+            {COLONNE.slice(0, 2).map(c => (
+              <Pressable key={c.chiave} onPress={() => cambiaOrdine(c.chiave)}>
+                <Text style={stili.tabText}>{c.etichetta}{ordine === c.chiave ? (crescente ? ' ↑' : ' ↓') : ''}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {righe.slice(0, limit).map((r) => (
+            <Pressable key={r.vis_referee_no} style={stili.person}
+              onPress={() => router.push(`/arbitro/${encodeURIComponent(r.vis_referee_no)}${r.season ? `?season=${r.season}` : ''}`)}>
+              <View style={stili.country}>
+                {!!r.federation_code && <FlagImage federationCode={r.federation_code} showPlaceholder={false} />}
+                <Text style={stili.code}>{r.federation_code || '—'}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={stili.personName}>{r.referee_name || '#' + r.vis_referee_no}</Text>
+                <Text style={stili.roles}>R1  {r.as_first}   ·   R2  {r.as_second}</Text>
+              </View>
+              <Text style={stili.total}>{r.matches.toLocaleString('en-US')}</Text>
+              <Text style={stili.arrow}>›</Text>
+            </Pressable>
+          ))}
+          {!righe.length && <Text style={stili.vuoto}>No matching referees</Text>}
+          {limit < righe.length && <Pressable style={stili.tab} onPress={() => setLimit(n => n + 40)}>
+            <Text style={stili.tabText}>Show more · {limit} of {righe.length}</Text>
+          </Pressable>}
+        </View>
+      ) : (
       <ScrollView horizontal showsHorizontalScrollIndicator>
         <View>
           <View style={stili.rigaIntestazione}>
@@ -575,7 +625,7 @@ function StatisticsContent() {
                   {r.referee_name ?? `#${r.vis_referee_no}`}
                 </Text>
               </Pressable>
-              <View style={[stili.cella, { width: 80 }]}>
+              <View style={[stili.cella, { width: 110 }]}>
                 <Text style={[stili.valore, stili.numerica, stili.forte]}>{r.matches}</Text>
               </View>
               <View style={[stili.cella, { width: 60 }]}>
@@ -773,9 +823,10 @@ function StatisticsContent() {
         </View>
       </ScrollView>
 
+      )}
       <View style={stili.piede}>
         <Text style={stili.debole}>
-          Statistics are recalculated after each historical data import.
+          Assignments include matches without a reported score. Statistics are recalculated after each historical import.
         </Text>
       </View>
 
@@ -808,12 +859,33 @@ const stili = StyleSheet.create({
   },
   testoBottone: { color: colors.onPrimary, fontWeight: '600' },
 
+  banner: { margin: 12, padding: 16, backgroundColor: stats.ink, borderRadius: 16 },
+  bannerTitle: { color: colors.surface, fontSize: 23, lineHeight: 30, fontWeight: '800' },
+  last: { color: stats.light, fontSize: 13, lineHeight: 18 },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', gap: 32, marginVertical: 14 },
+  big: { color: colors.surface, fontSize: 26, lineHeight: 31, fontWeight: '800' },
+  historyLink: { borderTopWidth: 1, borderColor: stats.muted, paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
+  historyText: { color: stats.tint, fontSize: 13, fontWeight: '600', flexShrink: 1 },
+  switcher: { flexDirection: 'row', backgroundColor: stats.track, padding: 4, marginTop: 10, borderRadius: 12 },
+  tab: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 9 },
+  selected: { backgroundColor: stats.accent },
+  tabActive: { color: colors.surface, fontWeight: '700', fontSize: 14 },
+  tabText: { color: stats.accent, fontWeight: '700', fontSize: 14 },
+  list: { marginHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: stats.edge, backgroundColor: colors.surface },
+  listHeader: { padding: 12, flexDirection: 'row', justifyContent: 'space-between' },
+  person: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10, borderTopWidth: 1, borderColor: stats.edge },
+  country: { alignItems: 'center', width: 32, gap: 4 },
+  code: { fontSize: 11, lineHeight: 14, fontWeight: '700', color: stats.muted },
+  personName: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: stats.ink },
+  roles: { fontSize: 12, lineHeight: 18, color: stats.muted, marginTop: 3 },
+  total: { fontSize: 19, fontWeight: '800', color: stats.accent, fontVariant: ['tabular-nums'] },
+  arrow: { fontSize: 21, color: stats.muted },
   intestazione: { padding: spacing.lg, paddingBottom: spacing.md },
   titolo: { fontSize: 24, fontWeight: '700', color: colors.textPrimary },
   sottotitolo: { marginTop: spacing.xs, color: colors.textSecondary, lineHeight: 20 },
 
-  filtri: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
-  stagioni: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  filtri: { paddingHorizontal: 12, paddingBottom: spacing.md },
+  stagioni: { flexDirection: 'row', gap: 6 },
   pillola: {
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
@@ -822,7 +894,7 @@ const stili = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  pillolaAttiva: { backgroundColor: colors.primary, borderColor: colors.primary },
+  pillolaAttiva: { backgroundColor: stats.accent, borderColor: stats.accent },
   testoPillola: { color: colors.textSecondary, fontSize: 14 },
   testoPillolaAttiva: { color: colors.onPrimary, fontWeight: '600' },
   ricerca: {
@@ -855,7 +927,7 @@ const stili = StyleSheet.create({
   ordinata: { color: colors.textPrimary },
   numerica: { textAlign: 'right' },
   nome: { color: colors.textPrimary, fontSize: 15 },
-  nomeCliccabile: { color: colors.accent, textDecorationLine: 'underline' },
+  nomeCliccabile: { color: stats.accent, textDecorationLine: 'underline' },
   valore: { color: colors.textSecondary, fontSize: 15 },
   forte: { color: colors.textPrimary, fontWeight: '700' },
   zero: { color: colors.border },
@@ -869,7 +941,7 @@ const stili = StyleSheet.create({
   rigaAperta: { backgroundColor: '#F4F4F5' },
   dettaglio: {
     // Larga quanto la tabella, colonne di categoria comprese.
-    width: 770 + 92 * COLONNE_CATEGORIA,
+    width: 800 + 92 * COLONNE_CATEGORIA,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     backgroundColor: '#FAFAFA',

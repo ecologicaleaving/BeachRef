@@ -545,6 +545,8 @@ export class VisResponseParser {
       tournamentGender: tournamentGender,
       tournamentGenderText: tournamentGenderText,
       // Add referee names for enhanced filter functionality
+      NoReferee1: this.extractXmlAttribute(matchXml, 'NoReferee1'),
+      NoReferee2: this.extractXmlAttribute(matchXml, 'NoReferee2'),
       Referee1Name: this.extractXmlAttribute(matchXml, 'Referee1Name'),
       Referee2Name: this.extractXmlAttribute(matchXml, 'Referee2Name'),
       Referee1FederationCode: this.extractXmlAttribute(matchXml, 'Referee1FederationCode'),

@@ -4,7 +4,7 @@ import type { DrawId, EntryTournament } from '../utils/upcomingDraws';
 import { useEventStatuses } from '../hooks/useEventStatuses';
 import { MatchSelection } from '../components/MatchSelection';
 import { MatchSheet } from '../components/MatchSheet';
-import CoachPanel from '../components/CoachPanel';
+import TournamentOfficials from '../components/TournamentOfficials';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -42,7 +42,6 @@ import { LiveScoreCard } from '../components/live-score/LiveScoreCard';
 import NavigationHeader from '../components/navigation/NavigationHeader';
 import { TournamentDraw } from '../components/TournamentDraw';
 import { TournamentBottomMenu, type TournamentTab } from '../components/navigation/TournamentBottomMenu';
-import { TournamentRefereeList } from '../components/referee/TournamentRefereeList';
 import { featureFlags } from '../hooks/compatibility/FeatureFlags';
 import { AssignmentStatusProvider, useAssignmentStatus } from '../hooks/useAssignmentStatus';
 import { useLiveScores } from '../hooks/useLiveScores';
@@ -1834,7 +1833,7 @@ const TournamentDetailScreenContent: React.FC = () => {
       <NavigationHeader
         title={tournament?.name}
         subtitle={activeTab === 'schedule' ? 'Schedule & Results' : activeTab === 'draw' ? 'Pools & Draw' : activeTab === 'teams' ? 'Teams' : 'Officials'}
-        showRefreshButton={activeTab === 'draw'}
+        showRefreshButton={activeTab === 'draw' || activeTab === 'officials'}
         onRefreshPress={() => loadMatches(true)}
         showBackButton={true}
         onBackPress={() => router.back()}
@@ -1866,7 +1865,7 @@ const TournamentDetailScreenContent: React.FC = () => {
             <ActivityIndicator size="large" color="#FF6B35" />
             <Text style={styles.loadingText}>Loading tournament details...</Text>
           </View>
-        ) : activeTab !== 'draw' && activeTab !== 'teams' && (
+        ) : activeTab === 'schedule' && (
           <View>
             {/* Use unified TournamentCard component without extra wrappers */}
             <TournamentCard
@@ -2189,28 +2188,8 @@ const TournamentDetailScreenContent: React.FC = () => {
             {/* Officials Tab Content */}
             {activeTab === 'officials' && (
               <View style={[styles.tabContent, styles.tabContentSpacing]}>
-                {Platform.OS === "web" && !!tournament.visNo && (
-                  <CoachPanel tournament={tournament.name || tournament.title || ""} key={tournament.visNo} event={String(tournament.visNo)} matches={matches ?? []} />
-                )}
-                {/* Referees List Title */}
-                <View style={styles.refereesListTitleContainer}>
-                  <Text style={styles.refereesListTitle}>Referees List</Text>
-                </View>
-
-                <TournamentRefereeList
-                  tournamentNo={tournament.visNo}
-                  tournamentName={tournament.name || tournament.title}
-                  tournamentData={JSON.stringify({
-                    visNo: tournament.visNo,
-                    name: tournament.name || tournament.title,
-                    startDate: tournament.dates?.startDate,
-                    endDate: tournament.dates?.endDate,
-                    status: tournament.status
-                  })}
-                  matchData={matches ? JSON.stringify(matches.slice(0, 100)) : undefined}
-                  showHeader={false}
-                  onRefresh={onRefresh}
-                />
+                <TournamentOfficials key={tournament.visNo} event={String(tournament.visNo)}
+                  matches={matches} loading={matchesLoading} />
               </View>
             )}
           </View>
@@ -2955,19 +2934,6 @@ const styles = StyleSheet.create({
     color: designTokens.neutrals.textSecondary,
     textAlign: 'center',
     fontStyle: 'italic',
-  },
-
-  // Referees List Title Styles
-  refereesListTitleContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginBottom: 8,
-  },
-  refereesListTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: colors.primary,
-    letterSpacing: 0.5,
   },
 
 });

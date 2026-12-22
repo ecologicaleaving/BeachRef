@@ -232,6 +232,11 @@ describe('RefereeDirectoryService', () => {
   // -------------------------------------------------------------------------
 
   describe('caching (AC4)', () => {
+    it('shares simultaneous requests for the same delegation', async () => {
+      await Promise.all([RefereeDirectoryService.getEventReferees('1053'), RefereeDirectoryService.getEventReferees('1053')]);
+      expect(client.calls).toEqual(['getEventRefereeList']);
+    });
+
     it('serves a second read of the same event from cache — zero extra calls', async () => {
       await RefereeDirectoryService.getEventReferees('1053');
       expect(client.calls).toEqual(['getEventRefereeList']);

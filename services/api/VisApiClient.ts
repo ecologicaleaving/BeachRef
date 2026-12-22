@@ -620,7 +620,8 @@ export class VisApiClient implements IVisApiClient {
         fields: request.fields || DEFAULT_FIELD_SELECTIONS[VisApiEndpoint.GET_EVENT_OFFICIAL_LIST]
       };
 
-      const xmlRequest = this.buildGetEventOfficialListXml(optimizedRequest);
+      // VIS requires the Requests envelope even for a single event official list.
+      const xmlRequest = `<Requests>${this.buildGetEventOfficialListXml(optimizedRequest)}</Requests>`;
       
       
       const response = await this.executeRequest(VisApiEndpoint.GET_EVENT_OFFICIAL_LIST, xmlRequest);

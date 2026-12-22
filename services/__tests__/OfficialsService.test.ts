@@ -441,3 +441,10 @@ describe('OfficialsService.invalidateEvent', () => {
     expect(client.calls.filter(c => c.operation === 'GetEvent')).toHaveLength(2);
   });
 });
+
+it('shares an event roster request between schedule and officials', async () => {
+  const client = createClient();
+  install(client);
+  await Promise.all([OfficialsService.getEventOfficials(EVENT_NO), OfficialsService.getEventOfficials(EVENT_NO)]);
+  expect(client.calls).toHaveLength(1);
+});

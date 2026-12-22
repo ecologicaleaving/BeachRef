@@ -249,7 +249,18 @@ export class RefereeDirectoryService {
    * in `all-referees`, one in `ref-mode`. Cached per event, so a screen that
    * remounts within the TTL issues no request at all (issue #46, AC4).
    */
-  static async getEventReferees(eventNo: string): Promise<RefereeListResult> {
+  static getEventReferees(eventNo: string): Promise<RefereeListResult> {
+    const pending = this.pendingRosters.get(eventNo);
+    if (pending) return pending;
+
+    const request = this.loadRoster(eventNo).finally(() => this.pendingRosters.delete(eventNo));
+    this.pendingRosters.set(eventNo, request);
+    return request;
+  }
+
+  private static readonly pendingRosters = new Map<string, Promise<RefereeListResult>>();
+
+  private static async loadRoster(eventNo: string): Promise<RefereeListResult> {
     const key = `${this.EVENT_REFEREES_PREFIX}${eventNo}`;
 
     return this.cached(key, 'tournament', undefined, async () => {

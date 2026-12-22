@@ -166,7 +166,18 @@ export class OfficialsService {
    * Cached (AC3): repeated calls for the same event do not re-issue `GetEvent`
    * while the entry is fresh.
    */
-  static async getEventOfficials(eventNo: string): Promise<EventOfficialsRoster> {
+  static getEventOfficials(eventNo: string): Promise<EventOfficialsRoster> {
+    const pending = this.pendingRosters.get(eventNo);
+    if (pending) return pending;
+
+    const request = this.loadRoster(eventNo).finally(() => this.pendingRosters.delete(eventNo));
+    this.pendingRosters.set(eventNo, request);
+    return request;
+  }
+
+  private static readonly pendingRosters = new Map<string, Promise<EventOfficialsRoster>>();
+
+  private static async loadRoster(eventNo: string): Promise<EventOfficialsRoster> {
     const key = `${this.ROSTER_CACHE_PREFIX}${eventNo}`;
     const { cache } = this.getDependencies();
 
@@ -471,6 +482,14 @@ export class OfficialsService {
   }
 
   /** Turn one raw `<BeachMatch>` into resolved officials. */
+  /** Reuse the schedule already loaded on the tournament screen. */
+  static resolveSchedule(roster: EventOfficialsRoster, matches: readonly { visNo: string; Personnel?: string }[]): MatchOfficials[] {
+    const index = this.indexRoster(roster);
+    return matches.map(match => this.buildMatchOfficials(roster.eventNo, {
+      No: match.visNo, Personnel: match.Personnel
+    }, index));
+  }
+
   private static buildMatchOfficials(
     eventNo: string,
     rawMatch: Record<string, any>,

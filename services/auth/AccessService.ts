@@ -300,3 +300,12 @@ export async function markHistory(match_no: string, role: number, selected: bool
     : table.delete().match({ match_no, role }));
   if (error) throw error;
 }
+
+export async function privateComparison(left?: string, right?: string): Promise<unknown> {
+  const sb = await client();
+  const { data, error } = await sb.rpc('compare_referees', {
+    p_left: left ?? null, p_right: right ?? null,
+  });
+  if (error) throw error;
+  return data;
+}

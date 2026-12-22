@@ -1,3 +1,4 @@
+import { RefereeComparison } from '../components/RefereeComparison';
 import { RefereeMatchSheet } from '../components/RefereeMatchSheet';
 /** Referee statistics are available to signed-in users via the side menu. */
 import { stats } from '../theme/refereeStats';
@@ -494,6 +495,7 @@ function StatisticsContent() {
             <Text style={stili.last}>Assignments</Text>
           </View>
         </View>
+        <RefereeComparison officials={carriera} season={stagione === "carriera" ? null : stagione} />
         <Pressable style={stili.historyLink} onPress={() => setHistory(true)}>
           <Text style={stili.historyText}>Historical assignments · 2008–2013</Text>
           <Text style={stili.historyText}>›</Text>

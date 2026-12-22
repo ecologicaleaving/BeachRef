@@ -1,3 +1,4 @@
+import { RefereeMatchSheet } from '../../components/RefereeMatchSheet';
 import { stats } from '../../theme/refereeStats';
 import { FlagImage } from '../../components/FlagImage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -89,6 +90,8 @@ export default function SchedaArbitro() {
   const [carriera, setCarriera] = useState<Carriera | null>(null);
   const [stagioni, setStagioni] = useState<PerStagione[]>([]);
   const [categorie, setCategorie] = useState<PerCategoria[]>([]);
+  const [visibleMatches, setVisibleMatches] = useState(50);
+  const [selected, setSelected] = useState<Partita | null>(null);
   const [partite, setPartite] = useState<Partita[]>([]);
   const [stagione, setStagione] = useState<number | 'carriera'>('carriera');
   const [caricamento, setCaricamento] = useState(true);
@@ -124,6 +127,8 @@ export default function SchedaArbitro() {
       else setCaricamento(false);
     })();
   }, [carica]);
+
+  useEffect(() => setVisibleMatches(50), [vis, stagione]);
 
   const inSelezione = useMemo(
     () => (stagione === 'carriera' ? partite : partite.filter((p) => p.season === stagione)),
@@ -219,6 +224,7 @@ export default function SchedaArbitro() {
 
   return (
     <ScrollView style={st.pagina} contentContainerStyle={st.contenuto}>
+      {selected && <RefereeMatchSheet row={selected} close={() => setSelected(null)} />}
       <View style={st.colonna}>
         <Pressable onPress={() => router.push('/referee-stats-lab')} hitSlop={8}>
           <Text style={st.indietro}>← Referee list</Text>
@@ -352,8 +358,8 @@ export default function SchedaArbitro() {
 
         {/* ---- Partite ----------------------------------------------------- */}
         <Sezione titolo={`Matches (${inSelezione.length})`}>
-          {inSelezione.slice(0, 50).map((p) => (
-            <View key={p.match_no} style={[st.riga, stretto && st.mobileRow]}>
+          {inSelezione.slice(0, visibleMatches).map((p) => (
+            <Pressable key={p.match_no} accessibilityRole="button" onPress={() => setSelected(p)} style={[st.riga, stretto && st.mobileRow]}>
               {stretto && <Text style={st.mobileTitle}>{p.tournament_name ?? `Tournament ${p.tournament_no}`}{p.gender ? ` · ${p.gender}` : ''}</Text>}
               <View style={st.matchMeta}>
               <Text style={st.rData}>{p.local_date ?? '—'}</Text>
@@ -379,13 +385,14 @@ export default function SchedaArbitro() {
                   ? `${p.match_points_a}–${p.match_points_b}`
                   : '—'}
               </Text>
+              <Text style={st.arrow}>›</Text>
               </View>
-            </View>
+            </Pressable>
           ))}
-          {inSelezione.length > 50 && (
-            <Text style={st.nota}>
-              …and {inSelezione.length - 50}{' '}more. The list shows up to 50 matches for readability; the totals above include all matches.
-            </Text>
+          {inSelezione.length > visibleMatches && (
+            <Pressable onPress={() => setVisibleMatches(n => n + 50)} accessibilityRole="button">
+              <Text style={st.indietro}>Show more · {visibleMatches} of {inSelezione.length}</Text>
+            </Pressable>
           )}
         </Sezione>
       </View>
@@ -601,6 +608,7 @@ const st = StyleSheet.create({
   rFaseVertice: { color: colors.accent, fontWeight: '700' },
   rRuolo: { width: 24, color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
   rSquadre: { flex: 1, color: colors.textSecondary, fontSize: 13 },
+  arrow: { color: stats.accent, fontWeight: '700', fontSize: 20 },
   rPunti: { width: 40, fontWeight: '800', textAlign: 'right', color: colors.textPrimary, fontSize: 13 },
 
   nota: { marginTop: spacing.md, fontSize: 12, color: colors.textTertiary, lineHeight: 17 },

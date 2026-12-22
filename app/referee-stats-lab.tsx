@@ -1,3 +1,4 @@
+import { RefereeMatchSheet } from '../components/RefereeMatchSheet';
 /** Referee statistics are available to signed-in users via the side menu. */
 import { stats } from '../theme/refereeStats';
 import { FlagImage } from '../components/FlagImage';
@@ -97,8 +98,28 @@ const COLONNE: { chiave: Ordine; etichetta: string; larghezza: number; numerica:
   { chiave: 'matches', etichetta: 'Assignments', larghezza: 110, numerica: true },
   { chiave: 'as_first', etichetta: 'R1', larghezza: 60, numerica: true },
   { chiave: 'as_second', etichetta: 'R2', larghezza: 60, numerica: true },
+  { chiave: 'firstRate', etichetta: 'R1 %', larghezza: 78, numerica: true },
   { chiave: 'tournaments', etichetta: 'Tournaments', larghezza: 110, numerica: true },
+  { chiave: 'average', etichetta: 'Per tournament', larghezza: 112, numerica: true },
+  { chiave: 'seasons', etichetta: 'Seasons', larghezza: 84, numerica: true },
 ];
+
+const overviewColumns = ['referee_name', 'tournaments', 'firstRate', 'matches']
+  .map(key => COLONNE.find(c => c.chiave === key)!);
+
+function metric(r: Riga, key: string) {
+  if (key === 'firstRate') return r.matches ? 100 * r.as_first / r.matches : 0;
+  if (key === 'average') return r.tournaments ? r.matches / r.tournaments : 0;
+  if (key === 'seasons') return r.seasons ?? 1;
+  return Number(r[key as keyof Riga]);
+}
+
+function displayMetric(r: Riga, key: string) {
+  const n = metric(r, key);
+  if (key === 'firstRate') return r.matches ? Math.round(n) + '%' : '—';
+  if (key === 'average') return r.tournaments ? n.toFixed(1) : '—';
+  return n.toLocaleString('en-US');
+}
 
 /** Il VIS parla per cifre; qui si parla a un umano. */
 const ALTRO = 'Altro';
@@ -149,6 +170,7 @@ function StatisticsContent() {
   const [stagionali, setStagionali] = useState<Riga[]>([]);
   const [perCategoria, setPerCategoria] = useState<PerCategoria[]>([]);
   const [stagione, setStagione] = useState<number | 'carriera'>('carriera');
+  const columns = stagione === 'carriera' ? COLONNE : COLONNE.filter(c => c.chiave !== 'seasons');
   const [ordine, setOrdine] = useState<Ordine>('matches');
   const [crescente, setCrescente] = useState(false);
   const [cerca, setCerca] = useState('');
@@ -161,6 +183,7 @@ function StatisticsContent() {
   // servono solo per l'arbitro su cui si e' cliccato.
   const [aperto, setAperto] = useState<Riga | null>(null);
   const [tornei, setTornei] = useState<Torneo[]>([]);
+  const [selected, setSelected] = useState<Partita | null>(null);
   const [partite, setPartite] = useState<Partita[]>([]);
   const [torneoEspanso, setTorneoEspanso] = useState<string | null>(null);
   const [categoria, setCategoria] = useState<string | null>(null);
@@ -373,7 +396,7 @@ function StatisticsContent() {
         const c = ordine.slice(4);
         return segno * (perCat(a.vis_referee_no, c) - perCat(b.vis_referee_no, c));
       }
-      return segno * ((a[ordine as keyof Riga] as number) - (b[ordine as keyof Riga] as number));
+      return segno * (metric(a, ordine) - metric(b, ordine));
     });
   }, [carriera, stagionali, stagione, cerca, ordine, crescente, perCat]);
 
@@ -457,6 +480,7 @@ function StatisticsContent() {
       style={stili.pagina}
       refreshControl={<RefreshControl refreshing={false} onRefresh={carica} />}
     >
+      {selected && <RefereeMatchSheet row={selected} close={() => setSelected(null)} />}
       <View style={stili.banner}>
         <Text style={stili.bannerTitle}>Referee statistics</Text>
         <Text style={stili.last}>Latest assignment · {carriera.reduce((last, r) => (r.last_match || '') > last ? r.last_match! : last, '') || '—'}</Text>
@@ -491,7 +515,7 @@ function StatisticsContent() {
             <Pressable
               key={s}
               style={[stili.pillola, stagione === s && stili.pillolaAttiva]}
-              onPress={() => { setAperto(null); setStagione(s); }}
+              onPress={() => { setAperto(null); if (ordine === 'seasons') setOrdine('matches'); setStagione(s); }}
             >
               <Text style={[stili.testoPillola, stagione === s && stili.testoPillolaAttiva]}>
                 {s}
@@ -522,25 +546,30 @@ function StatisticsContent() {
       {!full ? (
         <View style={stili.list}>
           <View style={stili.listHeader}>
-            {COLONNE.slice(0, 2).map(c => (
-              <Pressable key={c.chiave} onPress={() => cambiaOrdine(c.chiave)}>
-                <Text style={stili.tabText}>{c.etichetta}{ordine === c.chiave ? (crescente ? ' ↑' : ' ↓') : ''}</Text>
+            {overviewColumns.map(c => (
+              <Pressable key={c.chiave} accessibilityLabel={c.etichetta} style={c.numerica ? stili.overNum : { flex: 1 }} onPress={() => cambiaOrdine(c.chiave)}>
+                <Text style={[stili.overLabel, c.numerica && stili.numerica]}>{c.chiave === 'tournaments' ? 'Events' : c.chiave === 'matches' ? 'Total' : c.etichetta}{ordine === c.chiave ? (crescente ? ' ↑' : ' ↓') : ''}</Text>
               </Pressable>
             ))}
           </View>
           {righe.slice(0, limit).map((r) => (
             <Pressable key={r.vis_referee_no} style={stili.person}
               onPress={() => router.push(`/arbitro/${encodeURIComponent(r.vis_referee_no)}${r.season ? `?season=${r.season}` : ''}`)}>
-              <View style={stili.country}>
+              {width >= 360 && <View style={stili.country}>
                 {!!r.federation_code && <FlagImage federationCode={r.federation_code} showPlaceholder={false} />}
                 <Text style={stili.code}>{r.federation_code || '—'}</Text>
-              </View>
+              </View>}
               <View style={{ flex: 1 }}>
+                {width < 360 && <View style={stili.smallCountry}>
+                  {!!r.federation_code && <FlagImage federationCode={r.federation_code} showPlaceholder={false} />}
+                  <Text style={stili.code}>{r.federation_code || '—'}</Text>
+                </View>}
                 <Text style={stili.personName}>{r.referee_name || '#' + r.vis_referee_no}</Text>
-                <Text style={stili.roles}>R1  {r.as_first}   ·   R2  {r.as_second}</Text>
+                <Text style={stili.roles}>R1 {r.as_first} · R2 {r.as_second}</Text>
               </View>
-              <Text style={stili.total}>{r.matches.toLocaleString('en-US')}</Text>
-              <Text style={stili.arrow}>›</Text>
+              <Text style={stili.overNum}>{r.tournaments}</Text>
+              <Text style={stili.overNum}>{displayMetric(r, 'firstRate')}</Text>
+              <Text style={[stili.overNum, stili.total]}>{displayMetric(r, 'matches')}</Text>
             </Pressable>
           ))}
           {!righe.length && <Text style={stili.vuoto}>No matching referees</Text>}
@@ -552,7 +581,7 @@ function StatisticsContent() {
       <ScrollView horizontal showsHorizontalScrollIndicator>
         <View>
           <View style={stili.rigaIntestazione}>
-            {COLONNE.map((c) => (
+            {columns.map((c) => (
               <Pressable
                 key={c.chiave}
                 style={[stili.cella, { width: c.larghezza }]}
@@ -618,25 +647,20 @@ function StatisticsContent() {
                   // Senza questo il click arriva anche alla riga, che aprirebbe
                   // il pannello un istante prima di lasciare la pagina.
                   (e as unknown as { stopPropagation?: () => void }).stopPropagation?.();
-                  router.push(`/arbitro/${encodeURIComponent(r.vis_referee_no)}`);
+                  router.push(`/arbitro/${encodeURIComponent(r.vis_referee_no)}${r.season ? `?season=${r.season}` : ''}`);
                 }}
               >
                 <Text style={[stili.nome, stili.nomeCliccabile]} numberOfLines={1}>
                   {r.referee_name ?? `#${r.vis_referee_no}`}
                 </Text>
               </Pressable>
-              <View style={[stili.cella, { width: 110 }]}>
-                <Text style={[stili.valore, stili.numerica, stili.forte]}>{r.matches}</Text>
-              </View>
-              <View style={[stili.cella, { width: 60 }]}>
-                <Text style={[stili.valore, stili.numerica]}>{r.as_first}</Text>
-              </View>
-              <View style={[stili.cella, { width: 60 }]}>
-                <Text style={[stili.valore, stili.numerica]}>{r.as_second}</Text>
-              </View>
-              <View style={[stili.cella, { width: 110 }]}>
-                <Text style={[stili.valore, stili.numerica]}>{r.tournaments}</Text>
-              </View>
+              {columns.slice(1).map(c => (
+                <View key={c.chiave} style={[stili.cella, { width: c.larghezza }]}>
+                  <Text style={[stili.valore, stili.numerica, c.chiave === 'matches' && stili.forte]}>
+                    {displayMetric(r, c.chiave)}
+                  </Text>
+                </View>
+              ))}
               {colonneCategoria.map((c) => {
                 const n = perCat(r.vis_referee_no, c);
                 return (
@@ -778,7 +802,7 @@ function StatisticsContent() {
 
                         {espanso &&
                           sue.map((p) => (
-                            <View key={p.match_no} style={stili.partita}>
+                            <Pressable key={p.match_no} accessibilityRole="button" onPress={() => setSelected(p)} style={stili.partita}>
                               <Text style={stili.partitaData}>
                                 {p.local_date ?? '—'}
                                 {p.local_time ? ` ${p.local_time.slice(0, 5)}` : ''}
@@ -797,7 +821,8 @@ function StatisticsContent() {
                                   ? `${p.match_points_a}–${p.match_points_b}`
                                   : '—'}
                               </Text>
-                            </View>
+                              <Text style={stili.arrow}>›</Text>
+                            </Pressable>
                           ))}
 
                         {espanso && sue.length === 0 && (
@@ -872,13 +897,16 @@ const stili = StyleSheet.create({
   tabActive: { color: colors.surface, fontWeight: '700', fontSize: 14 },
   tabText: { color: stats.accent, fontWeight: '700', fontSize: 14 },
   list: { marginHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: stats.edge, backgroundColor: colors.surface },
-  listHeader: { padding: 12, flexDirection: 'row', justifyContent: 'space-between' },
-  person: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10, borderTopWidth: 1, borderColor: stats.edge },
+  overNum: { width: 48, textAlign: 'right', color: stats.ink, fontSize: 13, lineHeight: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  overLabel: { color: stats.accent, fontSize: 11, lineHeight: 20, fontWeight: '700' },
+  listHeader: { padding: 10, gap: 5, flexDirection: 'row', justifyContent: 'space-between' },
+  person: { flexDirection: 'row', alignItems: 'center', padding: 10, gap: 5, borderTopWidth: 1, borderColor: stats.edge },
+  smallCountry: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 3 },
   country: { alignItems: 'center', width: 32, gap: 4 },
   code: { fontSize: 11, lineHeight: 14, fontWeight: '700', color: stats.muted },
   personName: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: stats.ink },
   roles: { fontSize: 12, lineHeight: 18, color: stats.muted, marginTop: 3 },
-  total: { fontSize: 19, fontWeight: '800', color: stats.accent, fontVariant: ['tabular-nums'] },
+  total: { fontSize: 15, fontWeight: '800', color: stats.accent, fontVariant: ['tabular-nums'] },
   arrow: { fontSize: 21, color: stats.muted },
   intestazione: { padding: spacing.lg, paddingBottom: spacing.md },
   titolo: { fontSize: 24, fontWeight: '700', color: colors.textPrimary },
@@ -941,7 +969,7 @@ const stili = StyleSheet.create({
   rigaAperta: { backgroundColor: '#F4F4F5' },
   dettaglio: {
     // Larga quanto la tabella, colonne di categoria comprese.
-    width: 800 + 92 * COLONNE_CATEGORIA,
+    alignSelf: 'stretch',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     backgroundColor: '#FAFAFA',

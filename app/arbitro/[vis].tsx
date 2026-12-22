@@ -1,3 +1,4 @@
+import { championshipSummary, championshipPhases as FASI_DI_VERTICE } from '../../utils/refereeRounds';
 import { RefereeMatchSheet } from '../../components/RefereeMatchSheet';
 import { stats } from '../../theme/refereeStats';
 import { FlagImage } from '../../components/FlagImage';
@@ -49,6 +50,7 @@ type PerCategoria = {
 
 type Partita = {
   match_no: string;
+  team_cup: boolean;
   season: number | null;
   local_date: string | null;
   phase: string | null;
@@ -77,9 +79,6 @@ const ORDINE_FASI = [
   'Quota nazionale',
   'Piazzamento',
 ];
-
-/** Le fasi che raccontano qualcosa di una carriera. */
-const FASI_DI_VERTICE = ['Finale', 'Finale 3o posto', 'Semifinale', 'Quarti'];
 
 export default function SchedaArbitro() {
   const { vis, season } = useLocalSearchParams<{ vis: string; season?: string }>();
@@ -135,21 +134,7 @@ export default function SchedaArbitro() {
     [partite, stagione]
   );
 
-  const vertice = useMemo(() => {
-    const m = new Map<string, Map<string, number>>();
-    for (const p of inSelezione) {
-      if (!p.phase || !FASI_DI_VERTICE.includes(p.phase)) continue;
-      const cat = p.category ?? 'Altro';
-      if (!m.has(p.phase)) m.set(p.phase, new Map());
-      const q = m.get(p.phase)!;
-      q.set(cat, (q.get(cat) ?? 0) + 1);
-    }
-    return FASI_DI_VERTICE.map((f) => ({
-      fase: f,
-      totale: m.has(f) ? [...m.get(f)!.values()].reduce((a, b) => a + b, 0) : 0,
-      per: m.has(f) ? [...m.get(f)!.entries()].sort((a, b) => b[1] - a[1]) : [],
-    }));
-  }, [inSelezione]);
+  const vertice = useMemo(() => championshipSummary(inSelezione), [inSelezione]);
 
   const perFase = useMemo(() => {
     const m = new Map<string, number>();
@@ -272,12 +257,18 @@ export default function SchedaArbitro() {
         </Sezione>
 
         {/* ---- Le finali, per prime --------------------------------------- */}
-        <Sezione titolo="Championship rounds" nota="Excludes placement finals and semifinals">
+        <Sezione titolo="Championship rounds" nota="R1 · First referee   /   R2 · Second referee">
           <View style={st.vertice}>
             {vertice.map((v) => (
-              <View key={v.fase} style={[st.cartaVertice, v.fase === 'Finale' && st.cartaOro]}>
+              <View key={v.fase} style={[st.cartaVertice, v.fase === 'Finale' && st.cartaOro, v.fase === 'Finale 3o posto' && st.cartaBronzo]}>
                 <Text style={[st.verticeN, v.fase === 'Finale' && st.verticeNOro]}>{v.totale}</Text>
                 <Text style={st.verticeFase}>{phaseLabel(v.fase)}</Text>
+                <View style={st.roles}>
+                  <Text style={st.role}>R1  {v.r1}</Text>
+                  <Text style={st.role}>R2  {v.r2}</Text>
+                </View>
+                {v.unknown > 0 && <Text style={st.verticeDettaglio}>Unknown role · {v.unknown}</Text>}
+                {v.cup > 0 && <Text style={st.verticeDettaglio}>Cup ties · {v.cup} matches{ '\n' }Other · {v.totale - v.cup}</Text>}
                 {v.per.length > 0 && (
                   <Text style={st.verticeDettaglio}>
                     {v.per.map(([c, n]) => `${n} ${categoryLabel(c)}`).join('\n')}
@@ -286,6 +277,7 @@ export default function SchedaArbitro() {
               </View>
             ))}
           </View>
+          <Text style={st.nota}>Each match counts once, including individual matches in Nations and Continental Cup ties. Scheduled placeholders and placement rounds are excluded.</Text>
         </Sezione>
 
         {/* ---- La forma della carriera ------------------------------------ */}
@@ -537,6 +529,9 @@ const st = StyleSheet.create({
   sezioneNota: { fontSize: 12, lineHeight: 17, color: stats.muted },
   vertice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   cartaVertice: { flexGrow: 1, flexBasis: 124, padding: 10, borderRadius: 10, backgroundColor: stats.canvas },
+  roles: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  role: { fontSize: 13, lineHeight: 18, fontWeight: '700', color: stats.ink, backgroundColor: colors.surface, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3 },
+  cartaBronzo: { backgroundColor: stats.bronze },
   cartaOro: { backgroundColor: stats.medal },
   verticeN: { fontSize: 28, fontWeight: '800', color: stats.ink, lineHeight: 32 },
   verticeNOro: { color: colors.accent },

@@ -8,6 +8,7 @@ export const stats = {
   fill: '#09877E',
   tint: '#E1F5F0',
   gold: '#DB8C1C',
+  bronze: '#F8E8DF',
   medal: '#FFF5DE',
   track: '#E8EEF2',
   light: '#C1DAE6',

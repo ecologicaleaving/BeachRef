@@ -64,6 +64,7 @@ type Partita = {
   local_date: string | null;
   local_time: string | null;
   round_name: string | null;
+  phase: string | null;
   gender: string | null;
   category: string | null;
   confederation: string | null;
@@ -810,7 +811,7 @@ function StatisticsContent() {
                                 {p.local_time ? ` ${p.local_time.slice(0, 5)}` : ''}
                               </Text>
                               <Text style={stili.partitaFase} numberOfLines={2}>
-                                {phaseLabel(p.round_name)}
+                                {phaseLabel(p.phase && p.phase !== 'Altro' ? p.phase : p.round_name)}
                               </Text>
                               <Text style={stili.partitaRuolo}>
                                 {p.role === 'FIRST' ? 'R1' : p.role === 'SECOND' ? 'R2' : '—'}

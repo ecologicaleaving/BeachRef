@@ -1,3 +1,4 @@
+import type { RoundRoles } from '../utils/refereeRounds';
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { privateComparison, watchCoachSession } from '../services/auth/AccessService';
@@ -10,6 +11,7 @@ type Official = { vis_referee_no: string; referee_name: string | null; federatio
 type Totals = {
   id: string; season: number | null; assignments: number; tournaments: number;
   r1: number; r2: number; finals: number; bronze: number; semis: number; quarters: number;
+  rounds: Record<string, RoundRoles>;
   shared: number; levels: Record<string, number>;
 };
 type Props = { officials: Official[]; season: number | null };
@@ -162,6 +164,19 @@ function Results({ a, b }: { a: Totals | undefined; b: Totals | undefined }) {
       <Text style={[s.number, compare && y > x && s.high]}>{display(y)}</Text>
     </View>;
   };
+  const phaseBlock = (label: string, phase: string, key: 'finals' | 'bronze' | 'semis' | 'quarters') => {
+    const count = (t: Totals, role: keyof RoundRoles) => t.rounds[phase]?.[role] ?? 0;
+    const has = (role: keyof RoundRoles) => [a, b].some(t => t && count(t, role) > 0);
+    return <>
+      <Text style={s.section}>{label}</Text>
+      {row('Total', t => t[key])}
+      {row('R1 · First referee', t => count(t, 'r1'))}
+      {row('R2 · Second referee', t => count(t, 'r2'))}
+      {has('unknown') && row('Unknown role', t => count(t, 'unknown'))}
+      {has('cup') && row('Cup tie matches', t => count(t, 'cup'))}
+      {has('cup') && row('Other matches', t => t[key] - count(t, 'cup'))}
+    </>;
+  };
   return <ScrollView contentContainerStyle={s.results}>
     {(!a || !b) && <Text style={s.hint}>A dash means no record for this season.</Text>}
     <Text style={s.section}>Assignments</Text>
@@ -172,11 +187,11 @@ function Results({ a, b }: { a: Totals | undefined; b: Totals | undefined }) {
     {row('Second referee', t => t.r2)}
     {row('First referee %', t => 100 * t.r1 / t.assignments, 'percent')}
     <Text style={s.shared}>Matches together · {a?.shared ?? b?.shared ?? '—'}</Text>
-    <Text style={s.section}>Championship rounds</Text>
-    {row('Finals', t => t.finals)}
-    {row('Bronze matches', t => t.bronze)}
-    {row('Semifinals', t => t.semis)}
-    {row('Quarterfinals', t => t.quarters)}
+    {phaseBlock('Gold medal matches', 'Finale', 'finals')}
+    {phaseBlock('Bronze medal matches', 'Finale 3o posto', 'bronze')}
+    {phaseBlock('Semifinals', 'Semifinale', 'semis')}
+    {phaseBlock('Quarterfinals', 'Quarti', 'quarters')}
+    <Text style={s.hint}>Each match in a Nations or Continental Cup tie counts separately. Scheduled placeholders are excluded from these rounds.</Text>
     <Text style={s.section}>Tournament level</Text>
     {categories.sort((x,y) => total(y)-total(x)).map(c => row(categoryLabel(c), t => t.levels[c] ?? 0))}
     <Text style={s.hint}>Only assignments with VIS referee IDs. Higher values are highlighted. Coverage is partial in 2014 and earlier.</Text>

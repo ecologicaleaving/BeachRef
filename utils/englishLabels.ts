@@ -21,7 +21,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const PHASE_LABELS: Record<string, string> = {
-  'Finale': 'Final',
+  'Finale': 'Gold medal match',
   'Finale 3o posto': 'Bronze medal match',
   'Semifinale': 'Semifinal',
   'Quarti': 'Quarterfinal',
